@@ -110,12 +110,12 @@ h3{font-weight:700;letter-spacing:-.01em}
 <label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Cliente habitual</option><option value="par">Cliente nuevo</option></select></label>
 <label id="lCli">Cliente<br><select id="fCli" style="width:100%"></select></label>
 <label id="lNom" hidden>Nombre<br><input id="fNom" style="width:100%" autocomplete="off"></label>
-<label id="lSave" hidden style="display:flex;align-items:center;gap:10px;align-self:end;min-height:44px;cursor:pointer"><input type="checkbox" id="fSave" style="width:20px;height:20px;min-height:0;accent-color:var(--choc)"> Guardar como cliente habitual</label>
 <label>Fecha de entrega<br><input type="date" id="fFecha" style="width:100%" required></label>
 <label>Entrega<br><select id="fEnt" style="width:100%"><option value="envio">Envío</option><option value="retira">Retira en fábrica</option></select></label>
 <label id="lDir">Dirección de envío<br><input id="fDir" style="width:100%" autocomplete="off"></label>
 <label>Teléfono de contacto<br><input id="fTel" type="tel" style="width:100%" autocomplete="off"></label>
 </div>
+<label id="lSave" hidden style="display:inline-flex;align-items:center;gap:10px;min-height:36px;cursor:pointer;justify-self:start"><input type="checkbox" id="fSave" style="width:20px;height:20px;min-height:0;accent-color:var(--choc)"> Guardar como cliente habitual</label>
 <p class="note" style="margin:0">Cantidad de bolsas o bandejas de cada producto.</p>
 <div id="fProds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:10px"></div>
 <div><button class="pri" type="submit">Agregar pedido</button></div>
