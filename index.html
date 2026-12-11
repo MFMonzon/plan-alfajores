@@ -118,6 +118,8 @@ h3{font-weight:700;letter-spacing:-.01em}
 <label id="lSave" hidden style="display:inline-flex;align-items:center;gap:10px;min-height:36px;cursor:pointer;justify-self:start"><input type="checkbox" id="fSave" style="width:20px;height:20px;min-height:0;accent-color:var(--choc)"> Guardar como cliente habitual</label>
 <p class="note" style="margin:0">Cantidad de bolsas o bandejas de cada producto.</p>
 <div id="fProds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:10px"></div>
+<p class="note" style="margin:6px 0 0">Bandejas mixtas</p>
+<div id="fMix" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(15em,1fr));gap:10px"></div>
 <div><button class="pri" type="submit">Agregar pedido</button></div>
 <p class="note" id="fMsg" style="margin:0"></p>
 </form>
@@ -212,6 +214,9 @@ h3{font-weight:700;letter-spacing:-.01em}
 </div>
 <h3>Productos</h3>
 <div class="scroll"><table id="prodTable"></table></div>
+<h3 style="margin-top:28px">Bandejas mixtas</h3>
+<p class="note">Cada combinación tiene que llenar su envase (12 o 6 alfajores). Las cantidades son supuestas hasta confirmarlas.</p>
+<div class="scroll"><table id="mixTable"></table></div>
 <h3 style="margin-top:28px">Insumos</h3>
 <div class="scroll"><table id="insTable"></table></div>
 <h3 style="margin-top:28px">Recetas por alfajor</h3>
@@ -316,14 +321,17 @@ const KEY='alf-pmp-v6';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.P)S=seed();
+if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
 const size=p=>ENV[p.env].size;
 const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
 const hasLoc=c=>c&&c.lat!=null&&c.lon!=null&&c.lat!==''&&c.lon!=='';
 const oLoc=o=>o.tipo==='par'?null:(hasLoc(C(o.cli))?C(o.cli):null);
-const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0);
-const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):0),0);
+const MXo=id=>S.MX.find(m=>m.id===id);
+const mxSize=m=>Object.values(m.comp).reduce((a,b)=>a+(+b||0),0);
+const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0)+Object.values(o.mx||{}).reduce((a,b)=>a+(+b||0),0);
+const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):0),0)+Object.entries(o.mx||{}).reduce((a,[m,q])=>a+(+q||0)*(MXo(m)?mxSize(MXo(m)):0),0);
 
 function pmp(){
   const agg={},pkg={};
@@ -333,6 +341,11 @@ function pmp(){
       const pr=P(p);if(!pr||!(q>0))continue;
       const k=p+'|'+o.del;agg[k]=(agg[k]||0)+q*size(pr);
       for(const [i,c] of Object.entries(ENV[pr.env].pk)){(pkg[pd]=pkg[pd]||{})[i]=(pkg[pd][i]||0)+q*c}
+    }
+    for(const [m,q] of Object.entries(o.mx||{})){
+      const mx=MXo(m);if(!mx||!(q>0))continue;
+      for(const [p,n] of Object.entries(mx.comp)){if(!P(p)||!(n>0))continue;const k=p+'|'+o.del;agg[k]=(agg[k]||0)+q*n}
+      for(const [i,c] of Object.entries(ENV[mx.env].pk)){(pkg[pd]=pkg[pd]||{})[i]=(pkg[pd][i]||0)+q*c}
     }
   }
   const lots=Object.entries(agg).map(([k,dm])=>{const [p,del]=k.split('|');const m=P(p).m/100;return{p,del,dm,q:Math.ceil(dm/(1-m)-1e-9)}})
@@ -423,9 +436,10 @@ function render(){
 
   const sorted=S.O.slice().sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:0);
   $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th></th></tr></thead><tbody>`+
-    (sorted.map(o=>{const det=Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()).join(', ');
+    (sorted.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
       return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="6">No hay pedidos. Cargá uno con el formulario.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
+  if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
 
   $('mrpTitle').textContent=urgent.length?`Hay ${urgent.length} compra${urgent.length>1?'s':''} para hacer hoy o atrasada${urgent.length>1?'s':''}`:buys.length?`Próxima compra: ${buys[0].i.n.toLowerCase()} el ${lab(buys[0].rel)}`:'Con el stock actual alcanza para todo el plan';
@@ -449,6 +463,8 @@ function render(){
     S.P.map(p=>`<tr><td>${esc(p.n)}</td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td></tr>`).join('')+'</tbody>';
   $('insTable').innerHTML=`<thead><tr><th>Insumo</th><th>Unidad</th><th>Stock</th><th>Presentación</th><th>Demora (días)</th><th>Stock seguridad</th></tr></thead><tbody>`+
     S.I.map(i=>`<tr><td>${esc(i.n)}</td><td>${i.u}</td>${['stock','pres','lt','ss'].map(f=>`<td><input type="number" min="0" step="any" data-ins="${i.id}" data-f="${f}" value="${i[f]}" style="width:7em"></td>`).join('')}</tr>`).join('')+'</tbody>';
+  $('mixTable').innerHTML=`<thead><tr><th>Bandeja mixta</th><th>Envase</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
+    S.MX.map(m=>{const tot=mxSize(m),ok=tot===ENV[m.env].size;return `<tr><td><input data-mx="${m.id}" data-mf="n" value="${esc(m.n)}" style="width:10em"></td><td><select data-mx="${m.id}" data-mf="env">${['b12','b6'].map(k=>`<option value="${k}"${k===m.env?' selected':''}>${ENV[k].n}</option>`).join('')}</select></td>${S.P.map(p=>`<td><input type="number" min="0" step="1" data-mx="${m.id}" data-mp="${p.id}" value="${m.comp[p.id]||0}" style="width:4.5em"></td>`).join('')}<td class="n"${ok?'':' style="color:var(--alert)"'}><b>${tot}</b>${ok?'':`<br><span class="note">debe sumar ${ENV[m.env].size}</span>`}</td></tr>`}).join('')+'</tbody>';
   const RI=S.I.filter(i=>!i.pk);
   $('recTable').innerHTML=`<thead><tr><th>Insumo</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}</tr></thead><tbody>`+
     RI.map(i=>`<tr><td>${esc(i.n)} <span class="note">(${i.u==='kg'?'g':'u'})</span></td>${S.P.map(p=>`<td><input type="number" min="0" step="any" data-rp="${p.id}" data-ri="${i.id}" value="${p.rec[i.id]||0}" style="width:5.5em"></td>`).join('')}</tr>`).join('')+'</tbody>';
@@ -476,7 +492,8 @@ let drawHist=null;
 function renderStats(M,R){
   const byP={},byC={},mix={com:0,par:0,envio:0,retira:0};
   for(const o of S.O){const u=units(o);byC[oName(o)]=(byC[oName(o)]||0)+u;mix[o.tipo==='par'?'par':'com']+=u;mix[o.ent==='retira'?'retira':'envio']+=u;
-    for(const [p,q] of Object.entries(o.q))if(P(p)&&q>0)byP[p]=(byP[p]||0)+q*size(P(p))}
+    for(const [p,q] of Object.entries(o.q))if(P(p)&&q>0)byP[p]=(byP[p]||0)+q*size(P(p));
+    for(const [m,q] of Object.entries(o.mx||{})){const x=MXo(m);if(x&&q>0)for(const [p,n] of Object.entries(x.comp))if(P(p))byP[p]=(byP[p]||0)+q*n}}
   const pr=S.P.map(p=>[p.n,byP[p.id]||0]).sort((a,b)=>b[1]-a[1]);
   $('stProd').innerHTML=hbars(pr);
   $('stCli').innerHTML=hbars(Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,8));
@@ -600,7 +617,8 @@ $('fCli').addEventListener('change',()=>syncForm(true));
 $('fTipo').addEventListener('change',()=>{if($('fTipo').value==='par'){$('fDir').value='';$('fTel').value=''}syncForm(true)});
 $('fEnt').addEventListener('change',()=>syncForm(false));
 $('pedForm').addEventListener('submit',e=>{e.preventDefault();
-  const q={};let t=0;for(const p of S.P){const v=Math.max(0,Math.round(+$('fq-'+p.id).value||0));if(v){q[p.id]=v;t+=v}}
+  const q={},mx={};let t=0;for(const p of S.P){const v=Math.max(0,Math.round(+$('fq-'+p.id).value||0));if(v){q[p.id]=v;t+=v}}
+  for(const m of S.MX){const el=$('fmx-'+m.id);const v=el?Math.max(0,Math.round(+el.value||0)):0;if(v){mx[m.id]=v;t+=v}}
   const msg=$('fMsg'),tipo=$('fTipo').value,ent=$('fEnt').value,nom=$('fNom').value.trim(),dir=$('fDir').value.trim(),tel=$('fTel').value.trim();
   if(tipo==='par'&&!nom){msg.textContent='Escribí el nombre del cliente.';return}
   if(ent==='envio'&&!dir){msg.textContent='Falta la dirección de envío.';return}
@@ -608,12 +626,13 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   if(!t){msg.textContent='Cargá al menos una bolsa o bandeja.';return}
   if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
   if(fF.value<=TODAY){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
-  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q};let saved=false;
+  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx};let saved=false;
   if(tipo==='com')o.cli=+$('fCli').value;
   else if($('fSave').checked){const id=Math.max(0,...S.C.map(c=>c.id))+1;S.C.push({id,n:nom,dir,tel,lat:null,lon:null});o.tipo='com';o.cli=id;saved=true}
   else o.nom=nom;
   S.O.push(o);save();
   for(const p of S.P)$('fq-'+p.id).value=0;
+  for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}
   if(tipo==='par'){$('fNom').value='';$('fDir').value='';$('fTel').value='';$('fSave').checked=false}
   msg.textContent=saved?`Pedido agregado y ${nom} quedó guardado como cliente habitual. Cargale la ubicación en Datos para que entre en el recorrido del mapa.`:'Pedido agregado. El plan de producción y el MRP ya se recalcularon.';render()});
 $('mrpIns').addEventListener('change',render);
@@ -632,9 +651,10 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.id==='fabDir')S.fab.dir=t.value;
   else if(t.id==='waNum')S.wa=t.value.replace(/[^\d]/g,'');
   else if(t.dataset.k){if(v>=0)S.cost[t.dataset.k]=v}
+  else if(t.dataset.mx){const m=MXo(t.dataset.mx);if(t.dataset.mf==='n')m.n=t.value;else if(t.dataset.mf==='env')m.env=t.value;else if(t.dataset.mp&&v>=0)m.comp[t.dataset.mp]=Math.round(v);$('fMix').innerHTML=''}
   else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:(t.value===''?null:v)}
   save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
-$('reset').addEventListener('click',()=>{S=seed();save();$('fProds').innerHTML='';render();syncForm(true)});
+$('reset').addEventListener('click',()=>{S=seed();S.MX=null;S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];save();$('fProds').innerHTML='';$('fMix').innerHTML='';render();syncForm(true)});
 render();syncForm(true);
 }
 </script>
