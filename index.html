@@ -161,6 +161,16 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .masa li b{font-size:18px;min-width:2.6em;font-variant-numeric:tabular-nums}
 .masa .para{margin-left:auto;font-size:13px;color:var(--mut)}
 .day footer{margin-top:10px;font-size:14px;color:var(--mut)}
+.todaywrap{margin-top:14px}
+.todaywrap .day{padding:20px 24px}
+.todaywrap .day h3{font-size:26px}
+.todaywrap .badge{font-size:14px;padding:4px 14px}
+.todaywrap .dbody{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px 32px;align-items:start}
+.todaywrap .masa li b{font-size:22px}
+.todaywrap .masa li{padding:7px 0}
+.todaywrap .masa.emb{margin-top:10px;border-top:0;padding-top:0}
+@media(max-width:760px){.todaywrap .dbody{grid-template-columns:minmax(0,1fr)}.todaywrap .masa.emb{border-top:2px solid var(--line);padding-top:12px}}
+#pmpDays .day{opacity:.92}
 details.rec{margin-top:6px}
 details.rec summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--choc);min-height:36px;display:inline-flex;align-items:center}
 :root[data-theme=dark] details.rec summary{color:#cfe0f5}
@@ -179,6 +189,8 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 </style>
 <h2 id="pmpTitle">Plan de producción</h2>
 <ul class="alerts" id="pmpAlerts"></ul>
+<div id="pmpToday" class="todaywrap"></div>
+<h3 style="margin:30px 0 4px">Próximos días</h3>
 <div class="days" id="pmpDays"></div>
 
 </section>
@@ -509,11 +521,14 @@ function render(){
     return `<div class="masa emb"><span class="tag emb">Envasado</span>`+Object.keys(g).sort().map(del=>`<p class="para2">Para entregar el ${dshort(del)}</p><ul>${g[del].map(o=>`<li><b class="cl">${esc(oName(o))}</b><span class="et">${esc(envTxt(o))}</span></li>`).join('')}</ul>`).join('')+
       `<p class="note" style="margin:8px 0 0">Se usan ${Object.entries(nm).filter(([k])=>use[k]).map(([k,n])=>`${nf(use[k])} ${n}`).join(', ')}</p></div>`};
   const pdays=[...new Set([...M.days.filter(d=>M.plan[d]&&Object.values(M.plan[d]).some(q=>q>0)),...Object.keys(pack)])].sort();
-  $('pmpDays').innerHTML=pdays.map(d=>{const t=prs(d),dt=M.det[d]||{};
+  const card=d=>{const t=prs(d),dt=M.det[d]||{};
     const groups={};for(const p of S.P){const q=(M.plan[d]||{})[p.id];if(q>0)(groups[p.masa]=groups[p.masa]||[]).push(p)}
-    return `<article class="day${d===TODAY?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${d===TODAY?'<span class="badge">Hoy</span>':''}</header>`+
+    return `<article class="day${d===TODAY?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${d===TODAY?'<span class="badge">Hoy</span>':''}</header><div class="dbody"><div class="prod">`+
       Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(p=>`<li><b>${nf(M.plan[d][p.id])}</b> ${esc(p.n)}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`).join('')}</ul>${recHTML(ps,d)}</div>`).join('')+
-      (M.plan[d]?`<footer>${nf(Object.values(M.plan[d]).reduce((a,b)=>a+b,0))} alfajores para producir</footer>`:'<p class="note">Sin producción este día.</p>')+packHTML(d)+`</article>`}).join('')||'<p class="note">No hay nada para producir.</p>';
+      (M.plan[d]?`<footer>${nf(Object.values(M.plan[d]).reduce((a,b)=>a+b,0))} alfajores para producir</footer>`:'<p class="note">Sin producción este día.</p>')+`</div>`+packHTML(d)+`</div></article>`};
+  const rest=pdays.filter(d=>d!==TODAY);
+  $('pmpToday').innerHTML=pdays.includes(TODAY)?card(TODAY):`<article class="day today"><header><h3>${(t=>DL[t.getDay()]+' '+t.getDate()+' de '+ML[t.getMonth()])(prs(TODAY))}</h3><span class="badge">Hoy</span></header><p class="note">Hoy no hay nada para producir ni envasar.</p></article>`;
+  $('pmpDays').innerHTML=rest.map(card).join('')||'<p class="note">No hay nada más planificado.</p>';
   $('pmpTable').innerHTML=`<thead><tr><th>Producto</th>${M.days.map(d=>`<th class="n">${lab(d)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
     S.P.map(p=>{const v=M.days.map(d=>(M.plan[d]||{})[p.id]||0);return `<tr><td>${esc(p.n)}</td>${v.map(x=>`<td class="n">${x||'·'}</td>`).join('')}<td class="n"><b>${nf(v.reduce((a,b)=>a+b,0))}</b></td></tr>`}).join('')+
     `<tr><td><b>Masas del día</b></td>${M.days.map(d=>`<td class="n" style="white-space:normal">${[...(M.fam[d]||[])].map(f=>`<span class="tag ${f}">${f}</span>`).join(' ')||'·'}</td>`).join('')}<td></td></tr>`+
