@@ -97,6 +97,8 @@ h3{font-weight:700;letter-spacing:-.01em}
 .adel{color:var(--ddl);font-weight:500}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;margin:1px 0;color:#fff;white-space:nowrap}
 .tag.santafesina{background:#2f6db5}.tag.chocolate{background:#5a3423}.tag.maicena{background:#b08a1e}.tag.par{background:var(--alert)}
+select.est{min-height:36px;padding:4px 8px;font-size:14px;font-weight:600;border-radius:99px}
+select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e1{background:#e3eefc;color:#1f4f8f;border-color:#a9c6ef}select.est.e2{background:#e2f4e8;color:#1f6b3a;border-color:#a6d8b6}select.est.e3{background:#eceef1;color:#5f6b7a;border-color:#cfd5dc}
 #lXY[hidden],[hidden]{display:none!important}
 </style>
 <main class="band"><div class="wrap">
@@ -105,7 +107,7 @@ h3{font-weight:700;letter-spacing:-.01em}
 
 <section class="panel" id="p-ped">
 <form id="pedForm" style="background:var(--pan);padding:18px;border-radius:12px;display:grid;gap:12px;margin-bottom:28px">
-<h3 style="margin:0">Nuevo pedido</h3>
+<h3 style="margin:0" id="fTitle">Nuevo pedido</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px">
 <label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Cliente habitual</option><option value="par">Cliente nuevo</option></select></label>
 <label id="lCli">Cliente<br><select id="fCli" style="width:100%"></select></label>
@@ -120,12 +122,12 @@ h3{font-weight:700;letter-spacing:-.01em}
 <div id="fProds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:10px"></div>
 <p class="note" style="margin:6px 0 0">Bandejas mixtas</p>
 <div id="fMix" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(15em,1fr));gap:10px"></div>
-<div><button class="pri" type="submit">Agregar pedido</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" type="submit" id="fBtn">Agregar pedido</button><button type="button" id="fCancel" hidden>Cancelar edición</button></div>
 <p class="note" id="fMsg" style="margin:0"></p>
 </form>
 <div>
-<h2>Pedidos cargados</h2>
-<p class="note">Datos de ejemplo. Los pedidos se cargan en bolsas y bandejas enteras. Cada pedido que agregás o borrás recalcula el plan, el MRP y las rutas.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between"><h2 style="margin:0">Pedidos cargados</h2><label>Mostrar <select id="pedFil"><option value="activos">Sin entregar</option><option value="todos">Todos</option><option value="pendiente">Pendientes</option><option value="en producción">En producción</option><option value="listo">Listos</option><option value="entregado">Entregados</option></select> <span class="note" id="pedCount"></span></label></div>
+<p class="note">Datos de ejemplo. Los pedidos listos o entregados salen del plan de producción y del MRP, y los entregados también salen de las rutas.</p>
 <div class="scroll"><table id="pedTable"></table></div>
 </div>
 </section>
@@ -331,6 +333,9 @@ const size=p=>ENV[p.env].size;
 const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
 const hasLoc=c=>c&&c.lat!=null&&c.lon!=null&&c.lat!==''&&c.lon!=='';
 const oLoc=o=>o.tipo==='par'?null:(hasLoc(C(o.cli))?C(o.cli):null);
+const EST=['pendiente','en producción','listo','entregado'];
+const est=o=>o.est||'pendiente';
+const inPlan=o=>!['listo','entregado'].includes(est(o));
 const MXo=id=>S.MX.find(m=>m.id===id);
 const mxSize=m=>Object.values(m.comp).reduce((a,b)=>a+(+b||0),0);
 const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0)+Object.values(o.mx||{}).reduce((a,b)=>a+(+b||0),0);
@@ -338,7 +343,7 @@ const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):
 
 function pmp(){
   const agg={},pkg={};
-  for(const o of S.O){
+  for(const o of S.O.filter(inPlan)){
     const pd=prevWork(o.del)<TODAY?TODAY:prevWork(o.del);
     for(const [p,q] of Object.entries(o.q)){
       const pr=P(p);if(!pr||!(q>0))continue;
@@ -438,9 +443,11 @@ function render(){
   $('pmpMerma').textContent=M.demand?`Los pedidos suman ${nf(M.demand)} alfajores. Con la merma se planifican ${nf(M.prod)} (${nf(M.prod-M.demand)} de margen por roturas).`:'';
 
   const sorted=S.O.slice().sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:0);
-  $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th></th></tr></thead><tbody>`+
-    (sorted.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
-      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="6">No hay pedidos. Cargá uno con el formulario.</td></tr>')+'</tbody>';
+  const fil=$('pedFil').value||'todos',shown=sorted.filter(o=>fil==='todos'||(fil==='activos'?est(o)!=='entregado':est(o)===fil));
+  $('pedCount').textContent=`${shown.length} de ${S.O.length} pedidos`;
+  $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th>Estado</th><th></th></tr></thead><tbody>`+
+    (shown.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido">${EST.map(x=>`<option value="${x}"${x===est(o)?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
   if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
@@ -537,7 +544,7 @@ const ars=v=>'$ '+nf(Math.round(v));
 const toXY=(lat,lon)=>({x:(lon-S.fab.lon)*111.32*Math.cos(S.fab.lat*Math.PI/180),y:(lat-S.fab.lat)*110.57});
 function routeDay(day){
   const byKey={},ret=[],sin=[];
-  for(const o of S.O.filter(o=>o.del===day)){
+  for(const o of S.O.filter(o=>o.del===day&&est(o)!=='entregado')){
     if(o.ent==='retira'){ret.push(o);continue}
     const L=oLoc(o);if(!L){sin.push(o);continue}const k='c'+o.cli;
     (byKey[k]=byKey[k]||{key:k,n:oName(o),dir:o.dir,tel:o.tel,lat:+L.lat,lon:+L.lon,...toXY(+L.lat,+L.lon),e:0,u:0}).e+=envs(o);byKey[k].u+=units(o)}
@@ -609,7 +616,23 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   for(const x of document.querySelectorAll('#tabs button'))x.setAttribute('aria-selected',x===b);
   for(const p of document.querySelectorAll('.panel'))p.hidden=p.id!=='p-'+b.dataset.t;
   if(b.dataset.t==='rut'&&redraw)redraw();});
-$('pedTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;S.O=S.O.filter(o=>o.id!=b.dataset.del);save();render()});
+let editId=null;
+function setEdit(o){
+  editId=o?o.id:null;
+  $('fTitle').textContent=o?`Editar pedido de ${oName(o)}`:'Nuevo pedido';
+  $('fBtn').textContent=o?'Guardar cambios':'Agregar pedido';$('fCancel').hidden=!o;$('fMsg').textContent='';
+  if(!o){for(const p of S.P)$('fq-'+p.id).value=0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}$('fNom').value='';$('fSave').checked=false;$('fTipo').value='com';fF.value=nextWork(TODAY);syncForm(true);return}
+  $('fTipo').value=o.tipo;if(o.tipo==='com')$('fCli').value=o.cli;else $('fNom').value=o.nom||'';
+  $('fEnt').value=o.ent;syncForm(false);$('fDir').value=o.dir||'';$('fTel').value=o.tel||'';fF.value=o.del;$('fSave').checked=false;
+  for(const p of S.P)$('fq-'+p.id).value=o.q[p.id]||0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=(o.mx||{})[m.id]||0}
+  $('pedForm').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('pedTable').addEventListener('click',e=>{const d=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
+  if(d){S.O=S.O.filter(o=>o.id!=d.dataset.del);if(editId==d.dataset.del)setEdit(null);save();render()}
+  else if(ed){const o=S.O.find(o=>o.id==ed.dataset.edit);if(o)setEdit(o)}});
+$('pedTable').addEventListener('change',e=>{const s=e.target.closest('[data-est]');if(!s)return;const o=S.O.find(o=>o.id==s.dataset.est);if(o){o.est=s.value;save();render()}});
+$('pedFil').addEventListener('change',render);
+$('fCancel').addEventListener('click',()=>setEdit(null));
 const fF=$('fFecha');fF.value=nextWork(TODAY);
 function syncForm(fill){
   const tipo=$('fTipo').value,ent=$('fEnt').value;
@@ -628,16 +651,18 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   if(tipo==='par'&&!tel){msg.textContent='Dejá un teléfono de contacto.';return}
   if(!t){msg.textContent='Cargá al menos una bolsa o bandeja.';return}
   if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
-  if(fF.value<=TODAY){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
-  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx};let saved=false;
+  if(fF.value<=TODAY&&!editId){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
+  const prev=editId?S.O.find(x=>x.id===editId):null;
+  const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx,est:prev?est(prev):'pendiente'};let saved=false;
   if(tipo==='com')o.cli=+$('fCli').value;
   else if($('fSave').checked){const id=Math.max(0,...S.C.map(c=>c.id))+1;S.C.push({id,n:nom,dir,tel,lat:null,lon:null});o.tipo='com';o.cli=id;saved=true}
   else o.nom=nom;
-  S.O.push(o);save();
+  if(prev)S.O[S.O.indexOf(prev)]=o;else S.O.push(o);save();
+  const wasEdit=!!prev;if(wasEdit)setEdit(null);
   for(const p of S.P)$('fq-'+p.id).value=0;
   for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}
   if(tipo==='par'){$('fNom').value='';$('fDir').value='';$('fTel').value='';$('fSave').checked=false}
-  msg.textContent=saved?`Pedido agregado y ${nom} quedó guardado como cliente habitual. Cargale la ubicación en Datos para que entre en el recorrido del mapa.`:'Pedido agregado. El plan de producción y el MRP ya se recalcularon.';render()});
+  msg.textContent=wasEdit?'Cambios guardados. El plan de producción y el MRP ya se recalcularon.':saved?`Pedido agregado y ${nom} quedó guardado como cliente habitual. Cargale la ubicación en Datos para que entre en el recorrido del mapa.`:'Pedido agregado. El plan de producción y el MRP ya se recalcularon.';render()});
 $('mrpIns').addEventListener('change',render);
 $('histSel').addEventListener('change',()=>drawHist&&drawHist());
 $('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
