@@ -146,13 +146,24 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 </section>
 
 <section class="panel" id="p-rut" hidden>
-<h2>Ruta de reparto</h2>
-<label>Día de entrega <select id="rutDay"></select></label>
+<style>
+.gm{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--choc);color:#fff;text-decoration:none;font-weight:500}
+.costs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:4px 0 14px}
+.costs div{border-top:3px solid var(--ddl);padding-top:6px}
+.costs b{display:block;font-size:24px;line-height:1.2;white-space:nowrap}
+.costs span{font-size:13px;color:var(--mut)}
+</style>
+<h2>Ruta de reparto y costo de distribución</h2>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><label>Día de entrega <select id="rutDay"></select></label><span id="rutGo"></span></div>
 <div class="two" style="margin-top:16px">
-<div style="position:relative;min-height:360px;background:var(--pan);border-radius:12px"><svg id="map" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
-<div><ol id="rutList" style="padding-left:22px;margin:0"></ol><p id="rutKm" style="font-size:20px;font-weight:700"></p>
-<p class="note">Ruta por vecino más cercano mejorada con 2-opt. Distancia recta × 1,3 para aproximar calles. Las ubicaciones de los clientes son inventadas.</p></div>
+<div style="position:relative;min-height:380px;background:var(--pan);border-radius:12px"><svg id="map" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
+<div><ol id="rutList" style="padding-left:22px;margin:0"></ol></div>
 </div>
+<div id="rutCost" style="margin-top:22px"></div>
+<h3 style="margin-top:28px">Distribución de la semana</h3>
+<div class="scroll"><table id="rutWeek"></table></div>
+<p id="rutWeekNote" style="font-weight:500"></p>
+<p class="note">Ruta por vecino más cercano mejorada con 2-opt sobre coordenadas reales. La distancia se estima en línea recta por un factor de desvío por calles. Con el botón de Google Maps ves los km reales y los podés cargar. Las ubicaciones de los clientes y los costos son de ejemplo.</p>
 </section>
 
 <section class="panel" id="p-est" hidden>
@@ -199,6 +210,22 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 <h3 style="margin-top:28px">Recetas por alfajor</h3>
 <p class="note">Los envases no van acá, se calculan por bolsa o bandeja pedida.</p>
 <div class="scroll"><table id="recTable"></table></div>
+<h3 style="margin-top:28px">Fábrica y costos de distribución</h3>
+<p class="note">Las coordenadas se copian de Google Maps: clic derecho sobre el lugar y clic en los números que aparecen arriba del menú.</p>
+<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:end">
+<label>Dirección de la fábrica<br><input id="fabDir" style="width:16em"></label>
+<label>Latitud<br><input type="number" step="any" id="fabLat" style="width:8em"></label>
+<label>Longitud<br><input type="number" step="any" id="fabLon" style="width:8em"></label>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-top:12px">
+<label>Factor de desvío por calles<br><input type="number" step="0.05" min="1" id="k-fac" data-k="fac" style="width:7em"></label>
+<label>Consumo (L/100 km)<br><input type="number" step="0.5" min="0" id="k-cons" data-k="cons" style="width:7em"></label>
+<label>Combustible ($/L)<br><input type="number" step="10" min="0" id="k-comb" data-k="comb" style="width:7em"></label>
+<label>Mantenimiento ($/km)<br><input type="number" step="5" min="0" id="k-mant" data-k="mant" style="width:7em"></label>
+<label>Velocidad promedio (km/h)<br><input type="number" step="1" min="1" id="k-vel" data-k="vel" style="width:7em"></label>
+<label>Repartidor ($/h)<br><input type="number" step="100" min="0" id="k-hora" data-k="hora" style="width:7em"></label>
+<label>Tiempo por parada (min)<br><input type="number" step="1" min="0" id="k-parada" data-k="parada" style="width:7em"></label>
+</div>
 <h3 style="margin-top:28px">Clientes</h3>
 <div class="scroll"><table id="cliTable"></table></div>
 </section>
@@ -255,14 +282,14 @@ function seed(){
     {id:'eti',n:'Etiqueta',u:'u',stock:300,pres:1000,lt:10,ss:50,pk:1},
     {id:'bol',n:'Bolsa impresa',u:'u',stock:80,pres:500,lt:20,ss:30,pk:1}];
   const C=[
-    {id:1,n:'Súper El Trébol',dir:'Av. Central 1200',tel:'342 555-0101',x:3,y:2},
-    {id:2,n:'Almacén Don Tito',dir:'San Martín 450',tel:'342 555-0102',x:-2,y:4},
-    {id:3,n:'Autoservicio La Ruta',dir:'Ruta 11 km 3',tel:'342 555-0103',x:6,y:-3},
-    {id:4,n:'Kiosco Plaza',dir:'Plaza Mayor 20',tel:'342 555-0104',x:1,y:-2},
-    {id:5,n:'Súper Los Pinos',dir:'Los Pinos 880',tel:'342 555-0105',x:-5,y:-1},
-    {id:6,n:'Almacén Mi Barrio',dir:'Rivadavia 3100',tel:'342 555-0106',x:-3,y:7},
-    {id:7,n:'Despensa Norte',dir:'Bv. Norte 1500',tel:'342 555-0107',x:4,y:8},
-    {id:8,n:'Minimercado Sol',dir:'Del Sol 640',tel:'342 555-0108',x:8,y:3}];
+    {id:1,n:'Súper El Trébol',dir:'Av. Central 1200',tel:'342 555-0101',lat:-31.6480,lon:-60.7500},
+    {id:2,n:'Almacén Don Tito',dir:'San Martín 450',tel:'342 555-0102',lat:-31.6720,lon:-60.7780},
+    {id:3,n:'Autoservicio La Ruta',dir:'Ruta 11 km 3',tel:'342 555-0103',lat:-31.6950,lon:-60.7900},
+    {id:4,n:'Kiosco Plaza',dir:'Plaza Mayor 20',tel:'342 555-0104',lat:-31.6650,lon:-60.7620},
+    {id:5,n:'Súper Los Pinos',dir:'Los Pinos 880',tel:'342 555-0105',lat:-31.6420,lon:-60.7900},
+    {id:6,n:'Almacén Mi Barrio',dir:'Rivadavia 3100',tel:'342 555-0106',lat:-31.6290,lon:-60.7100},
+    {id:7,n:'Despensa Norte',dir:'Bv. Norte 1500',tel:'342 555-0107',lat:-31.6050,lon:-60.7000},
+    {id:8,n:'Minimercado Sol',dir:'Del Sol 640',tel:'342 555-0108',lat:-31.6400,lon:-60.7200}];
   let d=TODAY,days=[];for(let k=0;k<6;k++){d=nextWork(d);days.push(d)}
   const O=[
     [1,0,{sfc:6,sfch:4,chg:3}],[2,0,{mzc:4,gl:3}],[4,0,{sfc:3,chc:2}],
@@ -273,9 +300,9 @@ function seed(){
   const ord=O.map((o,i)=>{const c=C.find(x=>x.id===o[0]);return{id:i+1,tipo:'com',cli:o[0],ent:'envio',dir:c.dir,tel:c.tel,del:days[o[1]],q:o[2]}});
   ord.push({id:ord.length+1,tipo:'par',nom:'Laura Gómez',ent:'retira',dir:'',tel:'342 555-0190',del:days[1],q:{sfc:2}});
   ord.push({id:ord.length+1,tipo:'par',nom:'Martín Ríos',ent:'envio',dir:'Belgrano 2300',tel:'342 555-0191',del:days[3],q:{chg:2,mzg:1}});
-  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1};
+  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1,fab:{dir:'J. J. Paso 4750, Santo Tomé',lat:-31.6680,lon:-60.7640},cost:{fac:1.3,cons:10,comb:1500,mant:80,vel:30,hora:4000,parada:10},kmReal:{}};
 }
-const KEY='alf-pmp-v5';
+const KEY='alf-pmp-v6';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.P)S=seed();
@@ -283,7 +310,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
 const size=p=>ENV[p.env].size;
 const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
-const oLoc=o=>o.tipo==='par'?(o.x!=null&&o.y!=null?{x:+o.x,y:+o.y}:null):C(o.cli);
+const oLoc=o=>o.tipo==='par'?null:C(o.cli);
 const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0);
 const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):0),0);
 
@@ -414,8 +441,10 @@ function render(){
   const RI=S.I.filter(i=>!i.pk);
   $('recTable').innerHTML=`<thead><tr><th>Insumo</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}</tr></thead><tbody>`+
     RI.map(i=>`<tr><td>${esc(i.n)} <span class="note">(${i.u==='kg'?'g':'u'})</span></td>${S.P.map(p=>`<td><input type="number" min="0" step="any" data-rp="${p.id}" data-ri="${i.id}" value="${p.rec[i.id]||0}" style="width:5.5em"></td>`).join('')}</tr>`).join('')+'</tbody>';
-  $('cliTable').innerHTML=`<thead><tr><th>Comercio</th><th>Dirección</th><th>Teléfono</th><th>X (km)</th><th>Y (km)</th></tr></thead><tbody>`+
-    S.C.map(c=>`<tr><td><input data-cli="${c.id}" data-f="n" value="${esc(c.n)}" style="width:14em"></td><td><input data-cli="${c.id}" data-f="dir" value="${esc(c.dir||'')}" style="width:12em"></td><td><input data-cli="${c.id}" data-f="tel" value="${esc(c.tel||'')}" style="width:9em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="x" value="${c.x}" style="width:6em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="y" value="${c.y}" style="width:6em"></td></tr>`).join('')+'</tbody>';
+  $('fabLat').value=S.fab.lat;$('fabLon').value=S.fab.lon;$('fabDir').value=S.fab.dir;
+  for(const [k,v] of Object.entries(S.cost)){const el=$('k-'+k);if(el)el.value=v}
+  $('cliTable').innerHTML=`<thead><tr><th>Comercio</th><th>Dirección</th><th>Teléfono</th><th>Latitud</th><th>Longitud</th></tr></thead><tbody>`+
+    S.C.map(c=>`<tr><td><input data-cli="${c.id}" data-f="n" value="${esc(c.n)}" style="width:14em"></td><td><input data-cli="${c.id}" data-f="dir" value="${esc(c.dir||'')}" style="width:12em"></td><td><input data-cli="${c.id}" data-f="tel" value="${esc(c.tel||'')}" style="width:9em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lat" value="${c.lat}" style="width:8em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lon" value="${c.lon}" style="width:8em"></td></tr>`).join('')+'</tbody>';
 }
 
 
@@ -469,31 +498,70 @@ function renderStats(M,R){
 const histRO=new ResizeObserver(()=>drawHist&&drawHist());histRO.observe($('histTot'));histRO.observe($('histProd'));
 
 let redraw=null;
-function drawRoute(day){
-  const svg=$('map');
+const ars=v=>'$ '+nf(Math.round(v));
+const toXY=(lat,lon)=>({x:(lon-S.fab.lon)*111.32*Math.cos(S.fab.lat*Math.PI/180),y:(lat-S.fab.lat)*110.57});
+function routeDay(day){
   const byKey={},ret=[],sin=[];
   for(const o of S.O.filter(o=>o.del===day)){
     if(o.ent==='retira'){ret.push(o);continue}
-    const L=oLoc(o);if(!L){sin.push(o);continue}const k=o.tipo==='par'?'p'+o.id:'c'+o.cli;
-    (byKey[k]=byKey[k]||{key:k,n:oName(o),dir:o.dir,tel:o.tel,x:+L.x,y:+L.y,e:0}).e+=envs(o)}
-  const {seq,km}=route(Object.values(byKey));
-  $('rutList').innerHTML=(seq.length?`<li><b>Salida desde la fábrica</b></li>`+seq.map(s=>`<li>${esc(s.n)} <span class="note">${s.e} bolsas y bandejas · ${esc(s.dir||'')} · ${esc(s.tel||'')}</span></li>`).join('')+`<li><b>Regreso a la fábrica</b></li>`:'<li>No hay envíos ese día.</li>')
-    +(sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares, fuera del recorrido calculado</b><br>${sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}<br><span class="note">Se suman al recorrido cuando agreguemos el mapa con direcciones reales.</span></li>`:'')
-    +(ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
-  $('rutKm').textContent=seq.length?`≈ ${nf(km,1)} km de recorrido`:'';
+    const L=oLoc(o);if(!L){sin.push(o);continue}const k='c'+o.cli;
+    (byKey[k]=byKey[k]||{key:k,n:oName(o),dir:o.dir,tel:o.tel,lat:+L.lat,lon:+L.lon,...toXY(+L.lat,+L.lon),e:0,u:0}).e+=envs(o);byKey[k].u+=units(o)}
+  const r=route(Object.values(byKey)),c=S.cost;
+  const kmEst=r.km/1.3*c.fac,km=+S.kmReal[day]||kmEst;
+  const horas=km/c.vel+(r.seq.length+sin.length)*c.parada/60;
+  const comb=km*c.cons/100*c.comb,mant=km*c.mant,mo=horas*c.hora,total=comb+mant+mo;
+  const direct=r.seq.map(s=>Math.hypot(s.x,s.y)),dsum=direct.reduce((a,b)=>a+b,0)||1;
+  r.seq.forEach((s,k)=>{s.dist=direct[k]*c.fac;s.cost=total*direct[k]/dsum});
+  const uTot=r.seq.reduce((a,s)=>a+s.u,0);
+  return{...r,ret,sin,kmEst,km,horas,comb,mant,mo,total,uTot};
+}
+function gmaps(R){
+  const f=S.fab.lat+','+S.fab.lon;
+  const pts=[f,...R.seq.map(s=>s.lat+','+s.lon),...R.sin.map(o=>encodeURIComponent((o.dir||'')+', Santa Fe')),f];
+  return 'https://www.google.com/maps/dir/'+pts.join('/');
+}
+function drawRoute(day){
+  const svg=$('map');
+  if(!day){$('rutList').innerHTML='<li>No hay envíos cargados.</li>';$('rutCost').innerHTML='';$('rutWeek').innerHTML='';return}
+  const R=routeDay(day),seq=R.seq;
+  $('rutList').innerHTML=(seq.length?`<li><b>Salida desde la fábrica</b> <span class="note">${esc(S.fab.dir)}</span></li>`+seq.map(s=>`<li>${esc(s.n)} <span class="note">${s.e} envases · ${esc(s.dir||'')} · ${esc(s.tel||'')}</span></li>`).join('')+`<li><b>Regreso a la fábrica</b></li>`:'<li>No hay envíos a comercios ese día.</li>')
+    +(R.sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares</b> <span class="note">(se agregan al final del recorrido en Google Maps)</span><br>${R.sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'')
+    +(R.ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${R.ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
+  const anyStop=seq.length||R.sin.length;
+  $('rutGo').innerHTML=anyStop?`<a class="gm" href="${gmaps(R)}" target="_blank" rel="noopener">Ver ruta en Google Maps</a>`:'';
+  $('rutCost').innerHTML=anyStop?`<div class="costs">
+    <div><b>${nf(R.km,1)} km</b><span>${S.kmReal[day]?'reales, cargados':'estimados (recta × '+nf(S.cost.fac,2)+')'}</span></div>
+    <div><b>${nf(R.horas,1)} h</b><span>de reparto con ${S.cost.parada} min por parada</span></div>
+    <div><b>${ars(R.total)}</b><span>costo del recorrido</span></div>
+    <div><b>${R.uTot?ars(R.total/R.uTot):'·'}</b><span>por alfajor entregado a comercios</span></div></div>
+    <div class="scroll"><table><tbody>
+    <tr><td>Combustible</td><td class="n">${ars(R.comb)}</td><td class="note">${nf(R.km,1)} km × ${nf(S.cost.cons)} L/100 km × ${ars(S.cost.comb)}/L</td></tr>
+    <tr><td>Mantenimiento y desgaste</td><td class="n">${ars(R.mant)}</td><td class="note">${ars(S.cost.mant)} por km</td></tr>
+    <tr><td>Tiempo del repartidor</td><td class="n">${ars(R.mo)}</td><td class="note">${nf(R.horas,1)} h × ${ars(S.cost.hora)}/h</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>${ars(R.total)}</b></td><td></td></tr></tbody></table></div>
+    <label style="display:block;margin-top:10px">Km reales según Google Maps <input type="number" min="0" step="0.1" id="kmReal" data-day="${day}" value="${S.kmReal[day]||''}" placeholder="${nf(R.kmEst,1)}" style="width:7em"></label>
+    ${seq.length?`<h3 style="margin-top:18px">Costo por cliente</h3><div class="scroll"><table><thead><tr><th>Cliente</th><th class="n">Distancia (km)</th><th class="n">Costo asignado</th><th class="n">Alfajores</th><th class="n">$ por alfajor</th></tr></thead><tbody>${seq.slice().sort((a,b)=>b.cost/b.u-a.cost/a.u).map(s=>`<tr><td>${esc(s.n)}</td><td class="n">${nf(s.dist,1)}</td><td class="n">${ars(s.cost)}</td><td class="n">${nf(s.u)}</td><td class="n">${ars(s.cost/s.u)}</td></tr>`).join('')}</tbody></table></div><p class="note">El costo del recorrido se reparte según la distancia de cada cliente a la fábrica.</p>`:''}`:'';
+  const days=[...new Set(S.O.map(o=>o.del))].sort();
+  const W=days.map(d=>[d,routeDay(d)]).filter(([,r])=>r.seq.length||r.sin.length);
+  const tk=W.reduce((a,[,r])=>a+r.km,0),tc=W.reduce((a,[,r])=>a+r.total,0),tu=W.reduce((a,[,r])=>a+r.uTot,0);
+  $('rutWeek').innerHTML=W.length?`<thead><tr><th>Día</th><th class="n">Paradas</th><th class="n">Km</th><th class="n">Horas</th><th class="n">Costo</th></tr></thead><tbody>${W.map(([d,r])=>`<tr><td>${lab(d)}</td><td class="n">${r.seq.length+r.sin.length}</td><td class="n">${nf(r.km,1)}</td><td class="n">${nf(r.horas,1)}</td><td class="n">${ars(r.total)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td></td><td class="n"><b>${nf(tk,1)}</b></td><td></td><td class="n"><b>${ars(tc)}</b></td></tr></tbody>`:'';
+  $('rutWeekNote').textContent=W.length&&tu?`La distribución de la semana cuesta ${ars(tc)}, unos ${ars(tc/tu)} por alfajor entregado a comercios.`:'';
   redraw=()=>{
-    const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
-    const all=[{x:0,y:0},...S.C,...seq];const xs=all.map(p=>p.x),ys=all.map(p=>p.y);
+    const Wd=svg.clientWidth,H=svg.clientHeight;if(!Wd)return;
+    const cl=S.C.map(c=>({...c,...toXY(c.lat,c.lon)}));
+    const all=[{x:0,y:0},...cl];const xs=all.map(p=>p.x),ys=all.map(p=>p.y);
     const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-    const m=40,sc=Math.min((W-2*m)/((x1-x0)||1),(H-2*m)/((y1-y0)||1));
-    const ox=(W-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2;
+    const m=40,sc=Math.min((Wd-2*m)/((x1-x0)||1),(H-2*m)/((y1-y0)||1));
+    const ox=(Wd-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2;
     const X=x=>ox+(x-x0)*sc,Y=y=>H-(oy+(y-y0)*sc);
     const path=[{x:0,y:0},...seq,{x:0,y:0}].map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join('');
+    const km1=sc;
     svg.innerHTML=`<style>#map text{font:13px Rubik,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--pan);stroke-width:4px}</style>`+
       (seq.length?`<path d="${path}" fill="none" stroke="var(--ddl)" stroke-width="3" stroke-linejoin="round"/>`:'')+
-      S.C.filter(c=>!seq.some(s=>s.key==='c'+c.id)).map(c=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="5" fill="var(--mut)" opacity=".5"/>`).join('')+
-      seq.map((c,k)=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="13" fill="var(--choc)" stroke="var(--ddl)" stroke-width="2"/><text x="${X(c.x)}" y="${Y(c.y)+4}" text-anchor="middle" style="fill:#fff;stroke:none;font-weight:700">${k+1}</text>${W>480?`<text x="${X(c.x)+17}" y="${Y(c.y)+4}">${esc(c.n)}</text>`:''}`).join('')+
-      `<rect x="${X(0)-11}" y="${Y(0)-11}" width="22" height="22" rx="4" fill="var(--alert)"/><text x="${X(0)+16}" y="${Y(0)+4}" style="font-weight:700">Fábrica</text>`;
+      cl.filter(c=>!seq.some(s=>s.key==='c'+c.id)).map(c=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="5" fill="var(--mut)" opacity=".5"/>`).join('')+
+      seq.map((c,k)=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="13" fill="var(--choc)" stroke="var(--ddl)" stroke-width="2"/><text x="${X(c.x)}" y="${Y(c.y)+4}" text-anchor="middle" style="fill:#fff;stroke:none;font-weight:700">${k+1}</text>${Wd>480?`<text x="${X(c.x)+17}" y="${Y(c.y)+4}">${esc(c.n)}</text>`:''}`).join('')+
+      `<rect x="${X(0)-11}" y="${Y(0)-11}" width="22" height="22" rx="4" fill="var(--alert)"/><text x="${X(0)+16}" y="${Y(0)+4}" style="font-weight:700">Fábrica</text>`+
+      `<line x1="16" x2="${16+km1}" y1="${H-16}" y2="${H-16}" stroke="var(--ink)" stroke-width="2"/><text x="${20+km1}" y="${H-12}">1 km</text>`;
   };
   redraw();
 }
@@ -531,6 +599,7 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
 $('mrpIns').addEventListener('change',render);
 $('histSel').addEventListener('change',()=>drawHist&&drawHist());
 $('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
+$('p-rut').addEventListener('change',e=>{if(e.target.id==='kmReal'){const v=+e.target.value;if(v>0)S.kmReal[e.target.dataset.day]=v;else delete S.kmReal[e.target.dataset.day];save();drawRoute(e.target.dataset.day)}});
 $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   if(t.id==='cCap'&&v>0)S.cap=v;
   else if(t.id==='cAnt'&&v>=1)S.ant=Math.round(v);
@@ -539,6 +608,9 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.dataset.peq&&v>0)P(t.dataset.peq).eq=v;
   else if(t.dataset.pm&&v>=0&&v<100)P(t.dataset.pm).m=v;
   else if(t.dataset.rp&&v>=0)P(t.dataset.rp).rec[t.dataset.ri]=v;
+  else if(t.id==='fabLat'||t.id==='fabLon'){if(isFinite(v)&&t.value!=='')S.fab[t.id==='fabLat'?'lat':'lon']=v}
+  else if(t.id==='fabDir')S.fab.dir=t.value;
+  else if(t.dataset.k){if(v>=0)S.cost[t.dataset.k]=v}
   else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:v}
   save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
 $('reset').addEventListener('click',()=>{S=seed();save();$('fProds').innerHTML='';render();syncForm(true)});
