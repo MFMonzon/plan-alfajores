@@ -321,8 +321,9 @@ const KEY='alf-pmp-v6';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.P)S=seed();
-if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));for(const c of [{n:'Súper Petrelli (Libertad y Sarmiento)',dir:'Libertad y Sarmiento, frente a la plaza, Santo Tomé',tel:'',lat:-31.6620,lon:-60.7593},{n:'Súper Petrelli (Av. Luján)',dir:'Av. Luján 2641, Santo Tomé',tel:'',lat:-31.6713,lon:-60.7676},{n:'Súper Petrelli (H. Yrigoyen)',dir:'Hipólito Yrigoyen 3401, Santo Tomé',tel:'',lat:-31.6841,lon:-60.7666}])S.C.push({id:++id,...c});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));for(const c of [{n:'Súper Petrelli (Libertad y Sarmiento)',dir:'Libertad y Sarmiento, frente a la plaza, Santo Tomé',tel:'342 555-0111',lat:-31.6620,lon:-60.7593},{n:'Súper Petrelli (Av. Luján)',dir:'Av. Luján 2641, Santo Tomé',tel:'342 555-0112',lat:-31.6713,lon:-60.7676},{n:'Súper Petrelli (H. Yrigoyen)',dir:'Hipólito Yrigoyen 3401, Santo Tomé',tel:'342 555-0113',lat:-31.6841,lon:-60.7666}])S.C.push({id:++id,...c});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 {const c=S.C.find(c=>c.n==='Súper Petrelli (Calle 59)');if(c){c.n='Súper Petrelli (Libertad y Sarmiento)';c.dir='Libertad y Sarmiento, frente a la plaza, Santo Tomé';c.lat=-31.6620;c.lon=-60.7593;for(const o of S.O)if(o.cli===c.id&&o.tipo==='com')o.dir=c.dir;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}}
+{const T={'Súper Petrelli (Libertad y Sarmiento)':'342 555-0111','Súper Petrelli (Av. Luján)':'342 555-0112','Súper Petrelli (H. Yrigoyen)':'342 555-0113'};let ch=false;for(const c of S.C)if(T[c.n]&&!c.tel){c.tel=T[c.n];ch=true}if(ch)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
