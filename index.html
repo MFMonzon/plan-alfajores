@@ -162,8 +162,7 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 </section>
 
 <section class="panel" id="p-mrp" hidden>
-<h2 id="mrpTitle">MRP y avisos de compra</h2>
-<p class="note">Necesidad bruta = plan de producción × receta, más los envases (bandejas, film, etiquetas y bolsas) de los pedidos que se arman ese día. Se resta el stock y se respeta el stock de seguridad. Cada compra se redondea a la presentación del proveedor y se adelanta según su demora de entrega.</p>
+<h2 id="mrpTitle">Compras de insumos</h2>
 <h3>Avisos de compra</h3>
 <div class="scroll"><table id="buyTable"></table></div>
 <h3 style="margin-top:28px">Detalle por insumo</h3>
@@ -495,7 +494,6 @@ function render(){
   if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
 
-  $('mrpTitle').textContent=urgent.length?`Hay ${urgent.length} compra${urgent.length>1?'s':''} para hacer hoy o atrasada${urgent.length>1?'s':''}`:buys.length?`Próxima compra: ${buys[0].i.n.toLowerCase()} el ${lab(buys[0].rel)}`:'Con el stock actual alcanza para todo el plan';
   $('buyTable').innerHTML=buys.length?`<thead><tr><th>Comprar el</th><th>Insumo</th><th class="n">Cantidad</th><th>Se necesita el</th><th>Estado</th></tr></thead><tbody>`+
     buys.map(b=>`<tr><td>${lab(b.rel)}</td><td>${esc(b.i.n)}</td><td class="n">${nf(b.lot,1)} ${b.i.u}</td><td>${lab(b.d)}</td><td>${b.rel<TODAY?'<b style="color:var(--alert)">Atrasada</b>':b.rel===TODAY?'<b style="color:var(--alert)">Comprar hoy</b>':'<span class="adel">Programada</span>'}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td>No hace falta comprar nada para el horizonte del plan.</td></tr></tbody>';
   const ins=$('mrpIns');const sel=ins.value||'ddl';
