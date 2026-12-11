@@ -7,20 +7,20 @@
 <meta name="claude:search" content="Prototipo de planificación para Alfajores Amilcar, una fábrica de alfajores artesanales, con datos de ejemplo. Se cargan pedidos en bolsas y bandejas con cliente y fecha de entrega, se aplica una merma por roturas, y la página arma el plan maestro de producción con control de capacidad, calcula el MRP de insumos con avisos de compra y propone la ruta de reparto de cada día. Incluye estadísticas de los pedidos y un historial de ventas con promedio, desvío y estacionalidad. Pestañas con gráfico de carga diaria, tablas y un mapa esquemático de entregas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Rubik:ital,wght@0,400;0,500;0,700;0,800;1,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE work tool, cálido pero ordenado
    IDEA la hoja de producción pegada en la pared de la cuadra: días en columnas, carga contra capacidad
    PICTURE gráfico de carga diaria (pedido original vs plan ajustado) con la línea de capacidad
    COLOUR los de la marca: blanco, azul mapa santafesino #2f6db5, azul profundo #173e73, rojo #e01b2d
-   TYPE Rubik 800 itálica (como el logo) + Rubik
+   TYPE Plus Jakarta Sans; logo con Archivo Black
    LAYOUT banda chocolate con título y cifras; pestañas; cada pestaña a todo el ancho, se apila bajo 600px */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1522);--ink:light-dark(#14243a,#e8eef7);--mut:light-dark(#5f6f84,#9fb0c6);--choc:light-dark(#173e73,#10294d);--ddl:light-dark(#2f6db5,#5b95dc);--alert:light-dark(#e01b2d,#ff5a68);--ok:light-dark(#2e7d4f,#5cc48a);--line:light-dark(#dfe6ef,#26364d);--pan:light-dark(#f3f7fc,#131f30)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,3.5vw,44px) max(5vw,16px)}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,40px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%}
@@ -33,35 +33,37 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--ddl);outli
 button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer}
 button.pri{background:var(--ddl);border-color:var(--ddl);color:#fff;font-weight:500}
 .note{font-size:14px;color:var(--mut)}
-h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:clamp(24px,3vw,30px);line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
+h3{font-weight:700;letter-spacing:-.01em}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-.top{background:var(--bg);border-bottom:6px solid var(--choc);box-shadow:0 3px 0 var(--alert)}
-.brand{display:flex;align-items:center;gap:clamp(14px,3vw,28px);flex-wrap:wrap}
-.brand svg{width:clamp(160px,24vw,230px);height:auto;flex:none}
-.top h1{font-size:clamp(30px,4.5vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;font-style:italic;color:var(--alert)}
-.top p{margin:6px 0 0;color:var(--mut);font-size:17px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px}
-.tabs button{background:transparent;color:var(--choc);border-color:var(--line);font-weight:500}
-:root[data-theme=dark] .tabs button{color:#cfe0f5}
-.tabs button[aria-selected=true]{background:var(--choc);color:#fff;border-color:var(--choc)}
+.top{background:var(--bg);border-bottom:1px solid var(--line);position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:3px;background:linear-gradient(90deg,var(--choc) 0 70%,var(--alert) 70% 100%)}
+.bar{max-width:1240px;margin:0 auto;padding:14px max(5vw,16px) 0;display:flex;align-items:center;gap:18px 28px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{width:92px;height:auto;flex:none}
+.brand .nm{font-weight:800;font-size:19px;letter-spacing:-.01em;color:var(--ink);line-height:1.15}
+.brand .sb{font-size:14px;color:var(--mut)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px 6px;margin-left:auto;align-self:flex-end}
+.tabs button{background:none;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--mut);font-weight:600;font-size:15px;padding:12px 10px 13px;min-height:44px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--choc);border-bottom-color:var(--choc)}
+:root[data-theme=dark] .tabs button[aria-selected=true]{color:#cfe0f5;border-bottom-color:#5b95dc}
+@media(max-width:820px){.tabs{margin-left:0;width:100%;overflow-x:auto;flex-wrap:nowrap}.tabs button{flex:none}}
 </style>
-<header class="top band">
-<div class="wrap">
+<header class="top">
+<div class="bar">
 <div class="brand">
 <svg viewBox="0 0 300 250" role="img" aria-label="Logo Alfajores Amilcar">
 <defs><path id="arco" d="M30 132 A120 104 0 0 1 270 132"/></defs>
 <g transform="translate(104 52) scale(0.34) translate(-186 -12)"><polygon points="270,12 472,12 462,24 455,42 461,62 449,90 438,112 428,128 419,145 412,175 417,208 404,238 393,258 372,280 352,300 346,330 341,360 346,386 351,404 344,420 359,430 371,441 364,459 350,468 330,466 300,500 266,535 186,535 238,452 258,402 249,382 254,360 239,340 234,314 244,290 254,262 261,232 246,216" fill="#1f5aa8" transform="translate(16 10)"/><polygon points="270,12 472,12 462,24 455,42 461,62 449,90 438,112 428,128 419,145 412,175 417,208 404,238 393,258 372,280 352,300 346,330 341,360 346,386 351,404 344,420 359,430 371,441 364,459 350,468 330,466 300,500 266,535 186,535 238,452 258,402 249,382 254,360 239,340 234,314 244,290 254,262 261,232 246,216" fill="#4a8bd0"/></g>
-<text font-family="Rubik,sans-serif" font-weight="800" font-size="15" fill="#e01b2d" letter-spacing="2"><textPath href="#arco" startOffset="50%" text-anchor="middle">ALFAJORES SANTAFESINOS</textPath></text>
+<text font-family="'Plus Jakarta Sans',sans-serif" font-weight="800" font-size="15" fill="#e01b2d" letter-spacing="2"><textPath href="#arco" startOffset="50%" text-anchor="middle">ALFAJORES SANTAFESINOS</textPath></text>
 <g transform="translate(150 160) skewX(-12)"><text x="3" y="3" text-anchor="middle" font-family="'Archivo Black',sans-serif" font-size="52" fill="#9aa3ad">AMILCAR</text><text text-anchor="middle" font-family="'Archivo Black',sans-serif" font-size="52" fill="#e01b2d" stroke="#fff" stroke-width="7" paint-order="stroke" stroke-linejoin="round">AMILCAR</text></g>
 </svg>
-<div>
-<h1>Alfajores Amilcar</h1>
-<p>Plan de producción y compras</p>
-</div>
+<div><div class="nm">Alfajores Amilcar</div><div class="sb">Planificación de producción</div></div>
 </div>
 <nav class="tabs" id="tabs" role="tablist">
 <button data-t="ped" aria-selected="true">Pedidos</button>
@@ -149,7 +151,7 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 <section class="panel" id="p-rut" hidden>
 <style>
 .gm.wa{background:#1f8a4c}
-.pin{width:28px;height:28px;border-radius:50%;background:#173e73;border:2px solid #fff;color:#fff;font:700 13px Rubik,sans-serif;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.pin{width:28px;height:28px;border-radius:50%;background:#173e73;border:2px solid #fff;color:#fff;font:700 13px 'Plus Jakarta Sans',sans-serif;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .pin.fab{border-radius:6px;background:#e01b2d}
 .gm{display:inline-flex;margin:2px 0;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--choc);color:#fff;text-decoration:none;font-weight:500}
 .costs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:4px 0 14px}
