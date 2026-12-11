@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan de producción alfajores</title>
+<meta name="claude:search" content="Prototipo de planificación para una fábrica de alfajores artesanales con datos de ejemplo. Se cargan pedidos en bolsas y bandejas con cliente y fecha de entrega, se aplica una merma por roturas, y la página arma el plan maestro de producción con control de capacidad, calcula el MRP de insumos con avisos de compra y propone la ruta de reparto de cada día. Incluye estadísticas de los pedidos y un historial de ventas con promedio, desvío y estacionalidad. Pestañas con gráfico de carga diaria, tablas y un mapa esquemático de entregas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,400;0,500;0,700;0,800;1,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, cálido pero ordenado
+   IDEA la hoja de producción pegada en la pared de la cuadra: días en columnas, carga contra capacidad
+   PICTURE gráfico de carga diaria (pedido original vs plan ajustado) con la línea de capacidad
+   COLOUR los de la marca: blanco, azul mapa santafesino #2f6db5, azul profundo #173e73, rojo #e01b2d
+   TYPE Rubik 800 itálica (como el logo) + Rubik
+   LAYOUT banda chocolate con título y cifras; pestañas; cada pestaña a todo el ancho, se apila bajo 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1522);--ink:light-dark(#14243a,#e8eef7);--mut:light-dark(#5f6f84,#9fb0c6);--choc:light-dark(#173e73,#10294d);--ddl:light-dark(#2f6db5,#5b95dc);--alert:light-dark(#e01b2d,#ff5a68);--ok:light-dark(#2e7d4f,#5cc48a);--line:light-dark(#dfe6ef,#26364d);--pan:light-dark(#f3f7fc,#131f30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,44px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-weight:500;color:var(--mut);font-size:14px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+input,select,button{font:inherit;font-size:16px}
+input,select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--ddl);outline-offset:1px}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--pan);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ddl);border-color:var(--ddl);color:#fff;font-weight:500}
+.note{font-size:14px;color:var(--mut)}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--choc);color:#fff;border-bottom:6px solid var(--alert)}
+.top h1{font-size:clamp(30px,4.5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800;font-style:italic;text-wrap:balance}
+.top p{margin:6px 0 0;color:#cfe0f5;max-width:62ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:12px;margin-top:22px}
+.kpi{border-top:3px solid #8fb6e6;padding-top:8px}
+.kpi b{display:block;font-size:clamp(26px,3.4vw,36px);font-weight:700;line-height:1.1}
+.kpi span{font-size:14px;color:#cfe0f5}
+.kpi.bad{border-color:#ff4d5e}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px}
+.tabs button{background:transparent;color:#fff;border-color:#4a73a8}
+.tabs button[aria-selected=true]{background:#fff;color:#173e73;border-color:#fff;font-weight:500}
+</style>
+<header class="top band">
+<div class="wrap">
+<h1>Alfajores santafesinos: plan de producción y compras</h1>
+<p>Fábrica de alfajores artesanales. Pedidos → plan de producción → MRP de insumos → ruta de reparto.</p>
+<div class="kpis" id="kpis"></div>
+<nav class="tabs" id="tabs" role="tablist">
+<button data-t="ped" aria-selected="true">Pedidos</button>
+<button data-t="pmp" aria-selected="false">Plan de producción</button>
+<button data-t="mrp" aria-selected="false">MRP y compras</button>
+<button data-t="rut" aria-selected="false">Rutas</button>
+<button data-t="est" aria-selected="false">Estadísticas</button>
+<button data-t="dat" aria-selected="false">Datos</button>
+</nav>
+</div>
+</header>
+
+<style>
+.panel[hidden]{display:none}
+.chart{display:flex;gap:clamp(4px,1.2vw,14px);align-items:stretch;height:250px;margin-top:18px;position:relative;padding-left:2px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+.bar{position:relative;flex:1;width:100%;max-width:72px;border-bottom:2px solid var(--ink)}
+.bar .want{position:absolute;bottom:0;left:0;right:0;border:2px dashed var(--mut);border-bottom:0;border-radius:6px 6px 0 0}
+.bar .got{position:absolute;bottom:0;left:14%;right:14%;background:var(--ddl);border-radius:5px 5px 0 0;transition:height .4s}
+.bar .val{position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:500;transform:translateY(-100%);padding-bottom:2px}
+.capl{position:absolute;left:0;right:0;border-top:2px solid var(--alert);pointer-events:none}
+.capl span{position:absolute;right:0;top:-22px;font-size:13px;color:var(--alert);background:var(--bg);padding:0 4px}
+.dl{font-size:13px;color:var(--mut);text-align:center;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;border-radius:3px}
+.alerts{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.alerts li{padding:10px 12px;border-left:4px solid var(--alert);background:var(--pan);border-radius:0 8px 8px 0}
+.alerts li.ok{border-color:var(--ok)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.adel{color:var(--ddl);font-weight:500}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;margin:1px 0;color:#fff;white-space:nowrap}
+.tag.santafesina{background:#2f6db5}.tag.chocolate{background:#5a3423}.tag.maicena{background:#b08a1e}.tag.par{background:var(--alert)}
+#lXY[hidden],[hidden]{display:none!important}
+</style>
+<main class="band"><div class="wrap">
+
+
+
+<section class="panel" id="p-ped">
+<form id="pedForm" style="background:var(--pan);padding:18px;border-radius:12px;display:grid;gap:12px;margin-bottom:28px">
+<h3 style="margin:0">Nuevo pedido</h3>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px">
+<label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Comercio habitual</option><option value="par">Particular</option></select></label>
+<label id="lCli">Comercio<br><select id="fCli" style="width:100%"></select></label>
+<label id="lNom" hidden>Nombre<br><input id="fNom" style="width:100%" autocomplete="off"></label>
+<label>Fecha de entrega<br><input type="date" id="fFecha" style="width:100%" required></label>
+<label>Entrega<br><select id="fEnt" style="width:100%"><option value="envio">Envío</option><option value="retira">Retira en fábrica</option></select></label>
+<label id="lDir">Dirección de envío<br><input id="fDir" style="width:100%" autocomplete="off"></label>
+<label>Teléfono de contacto<br><input id="fTel" type="tel" style="width:100%" autocomplete="off"></label>
+</div>
+<p class="note" style="margin:0">Cantidad de bolsas o bandejas de cada producto.</p>
+<div id="fProds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(11em,1fr));gap:10px"></div>
+<div><button class="pri" type="submit">Agregar pedido</button></div>
+<p class="note" id="fMsg" style="margin:0"></p>
+</form>
+<div>
+<h2>Pedidos cargados</h2>
+<p class="note">Datos de ejemplo. Los pedidos se cargan en bolsas y bandejas enteras. Cada pedido que agregás o borrás recalcula el plan, el MRP y las rutas.</p>
+<div class="scroll"><table id="pedTable"></table></div>
+</div>
+</section>
+
+<section class="panel" id="p-pmp" hidden>
+<h2 id="pmpTitle">Plan de producción</h2>
+<p class="note">Cada producto se puede hacer hasta 3 días hábiles antes de la entrega. Dentro de esa ventana, el plan junta en el mismo día los productos que comparten masa, para armar menos lotes, y respeta la capacidad diaria. Capacidad en unidades equivalentes (chico 0,7, santafesino 1, grande y conito 1,5). Incluye 4 % de merma por roturas.</p>
+<div class="chart" id="chart"></div>
+<div class="legend"><span><i style="border:2px dashed var(--mut)"></i>Carga si todo se hiciera el día anterior a la entrega</span><span><i style="background:var(--ddl)"></i>Plan ajustado</span><span><i style="background:var(--alert);height:3px"></i>Capacidad diaria</span></div>
+<ul class="alerts" id="pmpAlerts"></ul>
+<h3>Qué producir cada día (alfajores)</h3>
+<p class="note" id="pmpMerma"></p>
+<div class="scroll"><table id="pmpTable"></table></div>
+</section>
+
+<section class="panel" id="p-mrp" hidden>
+<h2 id="mrpTitle">MRP y avisos de compra</h2>
+<p class="note">Necesidad bruta = plan de producción × receta, más los envases (bandejas, film, etiquetas y bolsas) de los pedidos que se arman ese día. Se resta el stock y se respeta el stock de seguridad. Cada compra se redondea a la presentación del proveedor y se adelanta según su demora de entrega.</p>
+<h3>Avisos de compra</h3>
+<div class="scroll"><table id="buyTable"></table></div>
+<h3 style="margin-top:28px">Detalle por insumo</h3>
+<label>Insumo <select id="mrpIns"></select></label>
+<div class="scroll" style="margin-top:12px"><table id="mrpTable"></table></div>
+</section>
+
+<section class="panel" id="p-rut" hidden>
+<h2>Ruta de reparto</h2>
+<label>Día de entrega <select id="rutDay"></select></label>
+<div class="two" style="margin-top:16px">
+<div style="position:relative;min-height:360px;background:var(--pan);border-radius:12px"><svg id="map" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
+<div><ol id="rutList" style="padding-left:22px;margin:0"></ol><p id="rutKm" style="font-size:20px;font-weight:700"></p>
+<p class="note">Ruta por vecino más cercano mejorada con 2-opt. Distancia recta × 1,3 para aproximar calles. Las ubicaciones de los clientes son inventadas.</p></div>
+</div>
+</section>
+
+<section class="panel" id="p-est" hidden>
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 40px}
+.grid2 h4{margin:0 0 8px;font-weight:500}
+.hb .r{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin:7px 0}
+.hb .t{height:14px;background:var(--pan);border-radius:4px;overflow:hidden}
+.hb .t i{display:block;height:100%;background:var(--ddl);border-radius:4px}
+.hb .v{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.split{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:6px 0 6px}
+.split i{display:block;height:100%}
+</style>
+<h2 id="estTitle">Estadísticas</h2>
+<h3>Pedidos cargados</h3>
+<div class="grid2">
+<div><h4>Alfajores por producto</h4><div id="stProd" class="hb"></div></div>
+<div><h4>Alfajores por cliente</h4><div id="stCli" class="hb"></div></div>
+<div><h4>Tipo de cliente y forma de entrega (alfajores)</h4><div id="stMix"></div></div>
+<div><h4>Insumos que más se usan en el plan</h4><div id="stIns" class="hb"></div></div>
+</div>
+<h3 style="margin-top:36px">Historial de ventas de los últimos 12 meses</h3>
+<p class="note">Datos ficticios generados para el prototipo, con estacionalidad supuesta (más chocolate en invierno, picos de santafesino en octubre y diciembre). Se reemplazan por las ventas reales.</p>
+<h4 style="margin:16px 0 0;font-weight:500">Alfajores vendidos por mes, todos los productos</h4>
+<div class="fig" style="min-height:260px"><svg id="histTot"></svg></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:24px"><h4 style="margin:0;font-weight:500;flex:1 1 16em">Ventas mensuales por producto</h4><label>Producto <select id="histSel"></select></label></div>
+<div class="fig" style="min-height:260px"><svg id="histProd"></svg></div>
+<p id="histNote" style="font-weight:500"></p>
+<div class="scroll"><table id="histTable"></table></div>
+</section>
+
+<section class="panel" id="p-dat" hidden>
+<h2>Datos del modelo</h2>
+<p class="note">Todo es editable y se guarda en este navegador. Recetas, stock y clientes son estimaciones de ejemplo, no datos reales de la fábrica.</p>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin:12px 0 20px">
+<label>Capacidad diaria (u. equiv.)<br><input type="number" id="cCap" min="1" style="width:9em"></label>
+<label>Adelanto máximo (días hábiles)<br><input type="number" id="cAnt" min="1" max="5" style="width:9em"></label>
+<button id="reset">Restablecer datos de ejemplo</button>
+</div>
+<h3>Productos</h3>
+<div class="scroll"><table id="prodTable"></table></div>
+<h3 style="margin-top:28px">Insumos</h3>
+<div class="scroll"><table id="insTable"></table></div>
+<h3 style="margin-top:28px">Recetas por alfajor</h3>
+<p class="note">Los envases no van acá, se calculan por bolsa o bandeja pedida.</p>
+<div class="scroll"><table id="recTable"></table></div>
+<h3 style="margin-top:28px">Clientes</h3>
+<div class="scroll"><table id="cliTable"></table></div>
+</section>
+
+</div></main>
+
+<script>
+{
+const DOW=['dom','lun','mar','mié','jue','vie','sáb'];
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const prs=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=prs(s);d.setDate(d.getDate()+n);return fmt(d)};
+const isSun=s=>prs(s).getDay()===0;
+const prevWork=s=>{let d=add(s,-1);while(isSun(d))d=add(d,-1);return d};
+const nextWork=s=>{let d=add(s,1);while(isSun(d))d=add(d,1);return d};
+const lab=s=>{const d=prs(s);return DOW[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(v,dec=0)=>(+v).toLocaleString('es-AR',{maximumFractionDigits:dec,minimumFractionDigits:0});
+const TODAY=fmt(new Date());
+const ENV={
+  bolsa:{n:'Bolsa impresa x 12',pl:'bolsas',size:12,pk:{bol:1}},
+  b12:{n:'Bandeja x 12',pl:'bandejas',size:12,pk:{b12:1,fib:1,eti:1}},
+  b6:{n:'Bandeja x 6',pl:'bandejas',size:6,pk:{b6:1,fib:1,eti:1}}};
+
+function seed(){
+  const P=[
+    {id:'sfc',n:'Santafesino clásico',masa:'santafesina',env:'bolsa',eq:1,m:4,rec:{har:18,azu:4,imp:12,man:6,hue:.10,ddl:22,lim:.01,fil:1}},
+    {id:'sfch',n:'Santafesino con chocolate',masa:'santafesina',env:'b12',eq:1,m:4,rec:{har:18,azu:4,man:6,hue:.08,ddl:22,cob:15,fil:1}},
+    {id:'chg',n:'Chocolate grande',masa:'chocolate',env:'b6',eq:1.5,m:4,rec:{har:20,azu:7,man:5,hue:.10,ddl:12,cob:10,cac:3,mie:5,pol:.6,fil:1}},
+    {id:'chc',n:'Chocolate chico',masa:'chocolate',env:'b12',eq:.7,m:4,rec:{har:12,azu:4,man:3,hue:.06,ddl:7,cob:6,cac:1.8,mie:3,pol:.35,fil:1}},
+    {id:'mzg',n:'Maicena grande',masa:'maicena',env:'b6',eq:1.5,m:4,rec:{har:8,alm:14,azu:6,man:8,hue:.08,ddl:20,pol:.4,coc:2,fil:1}},
+    {id:'mzc',n:'Maicena chico',masa:'maicena',env:'b12',eq:.7,m:4,rec:{har:5,alm:8.5,azu:3.5,man:5,hue:.05,ddl:12,pol:.25,coc:1.2,fil:1}},
+    {id:'gl',n:'Glaseadito',masa:'chocolate',env:'b12',eq:.7,m:4,rec:{har:12,azu:4,imp:10,man:3,hue:.06,ddl:8,cac:1.8,mie:3,pol:.35,lim:.01,fil:1}},
+    {id:'con',n:'Conito',masa:'chocolate',env:'b12',eq:1.5,m:4,rec:{har:8,azu:2,man:2,hue:.03,ddl:30,cob:18,cac:.5,mie:1,pol:.1,fil:1}}];
+  const I=[
+    {id:'har',n:'Harina 000',u:'kg',stock:25,pres:25,lt:2,ss:5},
+    {id:'alm',n:'Almidón de maíz',u:'kg',stock:5,pres:5,lt:2,ss:1},
+    {id:'azu',n:'Azúcar',u:'kg',stock:10,pres:10,lt:2,ss:3},
+    {id:'imp',n:'Azúcar impalpable',u:'kg',stock:5,pres:5,lt:2,ss:1},
+    {id:'man',n:'Manteca',u:'kg',stock:5,pres:5,lt:1,ss:1},
+    {id:'hue',n:'Huevos',u:'u',stock:120,pres:30,lt:1,ss:30},
+    {id:'ddl',n:'Dulce de leche repostero',u:'kg',stock:15,pres:10,lt:3,ss:5},
+    {id:'cob',n:'Cobertura de chocolate',u:'kg',stock:6,pres:5,lt:3,ss:2},
+    {id:'cac',n:'Cacao amargo',u:'kg',stock:1,pres:1,lt:3,ss:.2},
+    {id:'mie',n:'Miel',u:'kg',stock:2,pres:5,lt:3,ss:.5},
+    {id:'pol',n:'Polvo de hornear',u:'kg',stock:.5,pres:1,lt:2,ss:.1},
+    {id:'coc',n:'Coco rallado',u:'kg',stock:1,pres:1,lt:2,ss:.2},
+    {id:'lim',n:'Limón',u:'u',stock:10,pres:20,lt:1,ss:5},
+    {id:'fil',n:'Film individual',u:'u',stock:2000,pres:1000,lt:5,ss:300},
+    {id:'b12',n:'Bandeja x 12',u:'u',stock:150,pres:100,lt:7,ss:30,pk:1},
+    {id:'b6',n:'Bandeja x 6',u:'u',stock:50,pres:100,lt:7,ss:20,pk:1},
+    {id:'fib',n:'Film para bandeja',u:'u',stock:200,pres:300,lt:5,ss:50,pk:1},
+    {id:'eti',n:'Etiqueta',u:'u',stock:300,pres:1000,lt:10,ss:50,pk:1},
+    {id:'bol',n:'Bolsa impresa',u:'u',stock:80,pres:500,lt:20,ss:30,pk:1}];
+  const C=[
+    {id:1,n:'Súper El Trébol',dir:'Av. Central 1200',tel:'342 555-0101',x:3,y:2},
+    {id:2,n:'Almacén Don Tito',dir:'San Martín 450',tel:'342 555-0102',x:-2,y:4},
+    {id:3,n:'Autoservicio La Ruta',dir:'Ruta 11 km 3',tel:'342 555-0103',x:6,y:-3},
+    {id:4,n:'Kiosco Plaza',dir:'Plaza Mayor 20',tel:'342 555-0104',x:1,y:-2},
+    {id:5,n:'Súper Los Pinos',dir:'Los Pinos 880',tel:'342 555-0105',x:-5,y:-1},
+    {id:6,n:'Almacén Mi Barrio',dir:'Rivadavia 3100',tel:'342 555-0106',x:-3,y:7},
+    {id:7,n:'Despensa Norte',dir:'Bv. Norte 1500',tel:'342 555-0107',x:4,y:8},
+    {id:8,n:'Minimercado Sol',dir:'Del Sol 640',tel:'342 555-0108',x:8,y:3}];
+  let d=TODAY,days=[];for(let k=0;k<6;k++){d=nextWork(d);days.push(d)}
+  const O=[
+    [1,0,{sfc:6,sfch:4,chg:3}],[2,0,{mzc:4,gl:3}],[4,0,{sfc:3,chc:2}],
+    [3,1,{sfc:8,chg:4,gl:3}],[5,1,{sfc:5,chc:6,mzg:4}],
+    [1,2,{sfc:10,sfch:8,chg:4}],[6,2,{mzc:6,gl:5,con:4}],[8,2,{sfc:4,chc:3}],
+    [7,3,{sfc:6,gl:3,con:2}],[2,3,{mzc:4,mzg:3}],
+    [3,4,{sfc:6,chc:4,mzc:3}],[5,4,{chg:4,mzg:4}],[4,5,{sfc:4,gl:2,con:2}]];
+  const ord=O.map((o,i)=>{const c=C.find(x=>x.id===o[0]);return{id:i+1,tipo:'com',cli:o[0],ent:'envio',dir:c.dir,tel:c.tel,del:days[o[1]],q:o[2]}});
+  ord.push({id:ord.length+1,tipo:'par',nom:'Laura Gómez',ent:'retira',dir:'',tel:'342 555-0190',del:days[1],q:{sfc:2}});
+  ord.push({id:ord.length+1,tipo:'par',nom:'Martín Ríos',ent:'envio',dir:'Belgrano 2300',tel:'342 555-0191',del:days[3],q:{chg:2,mzg:1}});
+  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1};
+}
+const KEY='alf-pmp-v5';
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.P)S=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
+const size=p=>ENV[p.env].size;
+const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
+const oLoc=o=>o.tipo==='par'?(o.x!=null&&o.y!=null?{x:+o.x,y:+o.y}:null):C(o.cli);
+const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0);
+const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):0),0);
+
+function pmp(){
+  const agg={},pkg={};
+  for(const o of S.O){
+    const pd=prevWork(o.del)<TODAY?TODAY:prevWork(o.del);
+    for(const [p,q] of Object.entries(o.q)){
+      const pr=P(p);if(!pr||!(q>0))continue;
+      const k=p+'|'+o.del;agg[k]=(agg[k]||0)+q*size(pr);
+      for(const [i,c] of Object.entries(ENV[pr.env].pk)){(pkg[pd]=pkg[pd]||{})[i]=(pkg[pd][i]||0)+q*c}
+    }
+  }
+  const lots=Object.entries(agg).map(([k,dm])=>{const [p,del]=k.split('|');const m=P(p).m/100;return{p,del,dm,q:Math.ceil(dm/(1-m)-1e-9)}})
+    .sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:P(b.p).eq-P(a.p).eq);
+  const free={},plan={},want={},unmet=[],moved=[],fam={},naive={};
+  const fr=d=>free[d]??(free[d]=S.cap);
+  let demand=0,prod=0;
+  for(const l of lots){
+    const pr=P(l.p);l.f=pr.masa;l.pref=prevWork(l.del);l.cands=[];let d=l.pref;
+    for(let k=0;k<S.ant;k++){if(d>=TODAY)l.cands.push(d);d=prevWork(d)}
+  }
+  // por masa: la menor cantidad de días que cubre todas las ventanas (se elige el día más tardío posible)
+  const byF={};for(const l of lots)(byF[l.f]=byF[l.f]||[]).push(l);
+  for(const ls of Object.values(byF)){ls.sort((a,b)=>a.pref<b.pref?-1:a.pref>b.pref?1:0);let pt=null;
+    for(const l of ls){if(pt&&l.cands.includes(pt))l.tgt=pt;else{pt=l.cands[0]||null;l.tgt=pt}}}
+  for(const l of lots){
+    demand+=l.dm;prod+=l.q;
+    const eq=P(l.p).eq,f=l.f,pref=l.pref;let rem=l.q;
+    want[pref]=(want[pref]||0)+l.q*eq;(naive[pref]=naive[pref]||new Set()).add(f);
+    const score=d=>d===l.tgt?-1:fam[d]&&fam[d].has(f)?0:1;
+    const cands=l.cands.slice().sort((a,b)=>score(a)-score(b));
+    for(const d of cands){
+      if(rem<=0)break;
+      const take=Math.min(rem,Math.floor(fr(d)/eq+1e-9));
+      if(take>0){(plan[d]=plan[d]||{})[l.p]=(plan[d][l.p]||0)+take;free[d]-=take*eq;rem-=take;(fam[d]=fam[d]||new Set()).add(f);if(d!==pref)moved.push({p:l.p,q:take,from:pref,to:d,del:l.del})}
+    }
+    if(rem>0)unmet.push({p:l.p,q:rem,del:l.del});
+  }
+  const changes=Object.values(fam).reduce((a,x)=>a+x.size,0),naiveChanges=Object.values(naive).reduce((a,x)=>a+x.size,0);
+  const all=[...Object.keys(plan),...Object.keys(want),...Object.keys(pkg)].sort();
+  const days=[];if(all.length){let d=all[0]<TODAY?TODAY:all[0];if(isSun(d))d=nextWork(d);while(d<=all[all.length-1]){days.push(d);d=nextWork(d)}}
+  const load=d=>Object.entries(plan[d]||{}).reduce((s,[p,q])=>s+q*P(p).eq,0);
+  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges};
+}
+
+function mrp(M){
+  const out={};
+  const days=M.days.length?M.days:[TODAY];
+  for(const i of S.I){
+    const k=i.u==='kg'?1000:1;let oh=i.stock;const rows=[];
+    for(const d of days){
+      const g=Object.entries(M.plan[d]||{}).reduce((s,[p,q])=>s+q*(P(p).rec[i.id]||0)/k,0)+((M.pkg[d]||{})[i.id]||0);
+      let lot=0;const after=oh-g;
+      if(after<i.ss-1e-9){const net=i.ss-after;lot=Math.ceil(net/i.pres-1e-9)*i.pres}
+      rows.push({d,g,oh,lot,rel:add(d,-i.lt),end:oh+lot-g});oh=oh+lot-g;
+    }
+    out[i.id]=rows;
+  }
+  return out;
+}
+
+function route(stops){
+  const F={x:0,y:0};const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let cur=F,rest=stops.slice(),seq=[];
+  while(rest.length){rest.sort((a,b)=>dist(cur,a)-dist(cur,b));cur=rest.shift();seq.push(cur)}
+  const tot=s=>{let t=0,p=F;for(const q of s){t+=dist(p,q);p=q}return t+dist(p,F)};
+  let imp=true;while(imp){imp=false;for(let a=0;a<seq.length-1;a++)for(let b=a+1;b<seq.length;b++){const n=seq.slice(0,a).concat(seq.slice(a,b+1).reverse(),seq.slice(b+1));if(tot(n)<tot(seq)-1e-9){seq=n;imp=true}}}
+  return{seq,km:tot(seq)*1.3};
+}
+
+const $=id=>document.getElementById(id);
+function render(){
+  const M=pmp(),R=mrp(M);
+  const buys=[];for(const i of S.I)for(const r of R[i.id])if(r.lot>0)buys.push({i,...r});
+  buys.sort((a,b)=>a.rel<b.rel?-1:a.rel>b.rel?1:0);
+  const urgent=buys.filter(b=>b.rel<=TODAY);
+  const unmetQ=M.unmet.reduce((s,u)=>s+u.q,0);
+  $('kpis').innerHTML=[
+    [S.O.length,'pedidos cargados'],[nf(S.O.reduce((s,o)=>s+envs(o),0)),'bolsas y bandejas'],
+    [nf(M.prod),'alfajores a producir (con merma)'],
+    [M.changes,`lotes de masa (${M.naiveChanges} sin agrupar)`],
+    [nf(unmetQ),'alfajores sin capacidad',unmetQ>0],
+    [urgent.length,'compras para hacer hoy',urgent.length>0]
+  ].map(k=>`<div class="kpi${k[2]?' bad':''}"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+
+  const mx=Math.max(S.cap*1.2,...M.days.map(d=>Math.max(M.want[d]||0,M.load(d))))||1;
+  $('chart').innerHTML=`<div class="capl" style="bottom:calc(${S.cap/mx*100}% * (250 - 26) / 250 + 26px)"><span>Capacidad ${nf(S.cap)}</span></div>`+M.days.map(d=>{const w=M.want[d]||0,l=M.load(d);
+    return `<div class="col"><div class="bar"><div class="want" style="height:${w/mx*100}%"></div><div class="got" style="height:${l/mx*100}%"></div><div class="val" style="bottom:${Math.max(w,l)/mx*100}%">${nf(l)}</div></div><div class="dl">${lab(d)}</div></div>`}).join('');
+  const peak=M.days.reduce((a,d)=>(M.want[d]||0)>(M.want[a]||0)?d:a,M.days[0]);
+  $('pmpTitle').textContent=!S.O.length?'No hay pedidos cargados':unmetQ?`Faltan ${nf(unmetQ)} alfajores de capacidad: hacen falta horas extra`:`Todo entra en capacidad con ${M.changes} lotes de masa en la semana`;
+  $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')
+    +(M.naiveChanges>M.changes?`<li class="ok">Agrupando por masa se arman ${M.changes} lotes de masa en lugar de ${M.naiveChanges}. ${M.moved.length} producciones se adelantan dentro de la ventana de ${S.ant} días.</li>`:'');
+  $('pmpTable').innerHTML=`<thead><tr><th>Producto</th>${M.days.map(d=>`<th class="n">${lab(d)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
+    S.P.map(p=>{const v=M.days.map(d=>(M.plan[d]||{})[p.id]||0);return `<tr><td>${esc(p.n)}</td>${v.map(x=>`<td class="n">${x||'·'}</td>`).join('')}<td class="n"><b>${nf(v.reduce((a,b)=>a+b,0))}</b></td></tr>`}).join('')+
+    `<tr><td><b>Masas del día</b></td>${M.days.map(d=>`<td class="n" style="white-space:normal">${[...(M.fam[d]||[])].map(f=>`<span class="tag ${f}">${f}</span>`).join(' ')||'·'}</td>`).join('')}<td></td></tr>`+
+    `<tr><td><b>Carga (u. equiv.)</b></td>${M.days.map(d=>{const l=M.load(d);return `<td class="n"${l>=S.cap-1?' style="color:var(--alert)"':''}><b>${nf(l)}</b><br><span class="note">${Math.round(l/S.cap*100)}%</span></td>`}).join('')}<td></td></tr></tbody>`;
+  $('pmpMerma').textContent=M.demand?`Los pedidos suman ${nf(M.demand)} alfajores. Con la merma se planifican ${nf(M.prod)} (${nf(M.prod-M.demand)} de margen por roturas).`:'';
+
+  const sorted=S.O.slice().sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:0);
+  $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th></th></tr></thead><tbody>`+
+    (sorted.map(o=>{const det=Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()).join(', ');
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">particular</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="6">No hay pedidos. Cargá uno con el formulario.</td></tr>')+'</tbody>';
+  const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
+  if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
+
+  $('mrpTitle').textContent=urgent.length?`Hay ${urgent.length} compra${urgent.length>1?'s':''} para hacer hoy o atrasada${urgent.length>1?'s':''}`:buys.length?`Próxima compra: ${buys[0].i.n.toLowerCase()} el ${lab(buys[0].rel)}`:'Con el stock actual alcanza para todo el plan';
+  $('buyTable').innerHTML=buys.length?`<thead><tr><th>Comprar el</th><th>Insumo</th><th class="n">Cantidad</th><th>Se necesita el</th><th>Estado</th></tr></thead><tbody>`+
+    buys.map(b=>`<tr><td>${lab(b.rel)}</td><td>${esc(b.i.n)}</td><td class="n">${nf(b.lot,1)} ${b.i.u}</td><td>${lab(b.d)}</td><td>${b.rel<TODAY?'<b style="color:var(--alert)">Atrasada</b>':b.rel===TODAY?'<b style="color:var(--alert)">Comprar hoy</b>':'<span class="adel">Programada</span>'}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td>No hace falta comprar nada para el horizonte del plan.</td></tr></tbody>';
+  const ins=$('mrpIns');const sel=ins.value||'ddl';
+  ins.innerHTML=S.I.map(i=>`<option value="${i.id}"${i.id===sel?' selected':''}>${esc(i.n)}</option>`).join('');
+  const I0=S.I.find(i=>i.id===sel)||S.I[0],rows=R[I0.id];
+  $('mrpTable').innerHTML=`<thead><tr><th>${esc(I0.n)} (${I0.u})</th>${rows.map(r=>`<th class="n">${lab(r.d)}</th>`).join('')}</tr></thead><tbody>`+
+    [['Stock inicial','oh'],['Necesidad bruta','g'],['Recepción planificada','lot'],['Stock final','end']].map(([t,k])=>`<tr><td>${t}</td>${rows.map(r=>`<td class="n"${k==='end'&&r.end<I0.ss-1e-9?' style="color:var(--alert)"':''}>${Math.abs(r[k])>1e-9?nf(r[k],2):'·'}</td>`).join('')}</tr>`).join('')+
+    `<tr><td>Lanzar orden</td>${rows.map(r=>`<td class="n">${r.lot?`<b class="adel">${lab(r.rel)}</b>`:'·'}</td>`).join('')}</tr></tbody>`;
+
+  const ddays=[...new Set(S.O.map(o=>o.del))].sort();
+  const rd=$('rutDay');const rsel=ddays.includes(rd.value)?rd.value:ddays[0];
+  rd.innerHTML=ddays.map(d=>`<option value="${d}"${d===rsel?' selected':''}>${lab(d)}</option>`).join('');
+  drawRoute(rsel);
+
+  renderStats(M,R);
+  $('cCap').value=S.cap;$('cAnt').value=S.ant;
+  $('prodTable').innerHTML=`<thead><tr><th>Producto</th><th>Envase</th><th>Equiv.</th><th>Merma %</th></tr></thead><tbody>`+
+    S.P.map(p=>`<tr><td>${esc(p.n)}</td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td></tr>`).join('')+'</tbody>';
+  $('insTable').innerHTML=`<thead><tr><th>Insumo</th><th>Unidad</th><th>Stock</th><th>Presentación</th><th>Demora (días)</th><th>Stock seguridad</th></tr></thead><tbody>`+
+    S.I.map(i=>`<tr><td>${esc(i.n)}</td><td>${i.u}</td>${['stock','pres','lt','ss'].map(f=>`<td><input type="number" min="0" step="any" data-ins="${i.id}" data-f="${f}" value="${i[f]}" style="width:7em"></td>`).join('')}</tr>`).join('')+'</tbody>';
+  const RI=S.I.filter(i=>!i.pk);
+  $('recTable').innerHTML=`<thead><tr><th>Insumo</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}</tr></thead><tbody>`+
+    RI.map(i=>`<tr><td>${esc(i.n)} <span class="note">(${i.u==='kg'?'g':'u'})</span></td>${S.P.map(p=>`<td><input type="number" min="0" step="any" data-rp="${p.id}" data-ri="${i.id}" value="${p.rec[i.id]||0}" style="width:5.5em"></td>`).join('')}</tr>`).join('')+'</tbody>';
+  $('cliTable').innerHTML=`<thead><tr><th>Comercio</th><th>Dirección</th><th>Teléfono</th><th>X (km)</th><th>Y (km)</th></tr></thead><tbody>`+
+    S.C.map(c=>`<tr><td><input data-cli="${c.id}" data-f="n" value="${esc(c.n)}" style="width:14em"></td><td><input data-cli="${c.id}" data-f="dir" value="${esc(c.dir||'')}" style="width:12em"></td><td><input data-cli="${c.id}" data-f="tel" value="${esc(c.tel||'')}" style="width:9em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="x" value="${c.x}" style="width:6em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="y" value="${c.y}" style="width:6em"></td></tr>`).join('')+'</tbody>';
+}
+
+
+const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const SEAS={
+  choc:[.75,.75,.9,1,1.1,1.2,1.25,1.15,1,.95,.9,.8],
+  sf:[.9,.85,.95,1,1,1.05,1.1,1,1,1.3,1,1.25],
+  mz:[1,.95,1,1,1,1.05,1.05,1,1,1.1,1,1.1]};
+const BASE={sfc:[2600,'sf'],sfch:[700,'sf'],chg:[450,'choc'],chc:[800,'choc'],mzg:[350,'mz'],mzc:[900,'mz'],gl:[850,'choc'],con:[450,'choc']};
+const HIST=(()=>{let sd=20261;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+  const t=new Date(),months=[];for(let k=12;k>=1;k--){const d=new Date(t.getFullYear(),t.getMonth()-k,1);months.push({y:d.getFullYear(),m:d.getMonth()})}
+  const data={};for(const [id,[b,f]] of Object.entries(BASE))data[id]=months.map(mo=>Math.round(b*SEAS[f][mo.m]*(1+(rnd()-.5)*.22)));
+  return{months,data}})();
+const hbars=(rows,unit='')=>{const mx=Math.max(...rows.map(r=>r[1]),1),tot=rows.reduce((a,r)=>a+r[1],0)||1;
+  return rows.map(r=>`<div class="r"><span>${esc(r[0])}</span><span class="t"><i style="width:${r[1]/mx*100}%"></i></span><span class="v">${nf(r[1],1)}${unit} <span class="note">${Math.round(r[1]/tot*100)}%</span></span></div>`).join('')||'<p class="note">Sin datos.</p>'};
+let drawHist=null;
+function renderStats(M,R){
+  const byP={},byC={},mix={com:0,par:0,envio:0,retira:0};
+  for(const o of S.O){const u=units(o);byC[oName(o)]=(byC[oName(o)]||0)+u;mix[o.tipo==='par'?'par':'com']+=u;mix[o.ent==='retira'?'retira':'envio']+=u;
+    for(const [p,q] of Object.entries(o.q))if(P(p)&&q>0)byP[p]=(byP[p]||0)+q*size(P(p))}
+  const pr=S.P.map(p=>[p.n,byP[p.id]||0]).sort((a,b)=>b[1]-a[1]);
+  $('stProd').innerHTML=hbars(pr);
+  $('stCli').innerHTML=hbars(Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,8));
+  const tot=mix.com+mix.par||1;
+  const sp=(a,b,la,lb,ca,cb)=>`<div class="split"><i style="width:${a/tot*100}%;background:${ca}"></i><i style="width:${b/tot*100}%;background:${cb}"></i></div><div class="legend" style="margin:0 0 16px"><span><i style="background:${ca}"></i>${la} ${nf(a)} (${Math.round(a/tot*100)}%)</span><span><i style="background:${cb}"></i>${lb} ${nf(b)} (${Math.round(b/tot*100)}%)</span></div>`;
+  $('stMix').innerHTML=sp(mix.com,mix.par,'Comercios','Particulares','var(--ddl)','var(--alert)')+sp(mix.envio,mix.retira,'Envío','Retira en fábrica','var(--choc)','#8fb6e6');
+  $('stIns').innerHTML=hbars(S.I.filter(i=>i.u==='kg').map(i=>[i.n,R[i.id].reduce((a,r)=>a+r.g,0)]).sort((a,b)=>b[1]-a[1]).slice(0,7),' kg');
+  if(pr[0]&&pr[0][1])$('estTitle').textContent=`${pr[0][0]} es el ${Math.round(pr[0][1]/(pr.reduce((a,r)=>a+r[1],0)||1)*100)} % de los alfajores pedidos esta semana`;
+  const hs=$('histSel'),hv=hs.value||'sfc';hs.innerHTML=S.P.map(p=>`<option value="${p.id}"${p.id===hv?' selected':''}>${esc(p.n)}</option>`).join('');
+  const st=S.P.map(p=>{const v=HIST.data[p.id]||[];const n=v.length,mean=v.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));const im=v.indexOf(Math.max(...v));return{p,sum:v.reduce((a,b)=>a+b,0),mean,sd,cv:sd/mean*100,peak:HIST.months[im]}});
+  $('histTable').innerHTML=`<thead><tr><th>Producto</th><th class="n">Total 12 meses</th><th class="n">Promedio mensual</th><th class="n">Desvío estándar</th><th class="n">Coef. de variación</th><th>Mes pico</th></tr></thead><tbody>`+
+    st.map(r=>`<tr><td>${esc(r.p.n)}</td><td class="n">${nf(r.sum)}</td><td class="n">${nf(r.mean)}</td><td class="n">${nf(r.sd)}</td><td class="n">${nf(r.cv,1)} %</td><td>${MES[r.peak.m]} ${r.peak.y}</td></tr>`).join('')+'</tbody>';
+  const mostVar=st.slice().sort((a,b)=>b.cv-a.cv)[0];
+  $('histNote').textContent=`${mostVar.p.n} es el producto más variable (CV ${nf(mostVar.cv,1)} %): es el que más stock de seguridad necesita y donde más pesa la decisión bajo incertidumbre.`;
+  drawHist=()=>{
+    const s1=$('histTot'),W=s1.clientWidth,H=s1.clientHeight;
+    if(W){const tot=HIST.months.map((_,k)=>S.P.reduce((a,p)=>a+(HIST.data[p.id]||[])[k]||0,0));const mx=Math.max(...tot),L=8,Rr=8,T=24,B=28,bw=(W-L-Rr)/12;const im=tot.indexOf(mx);
+      s1.innerHTML=tot.map((v,k)=>{const h=(H-T-B)*v/mx,x=L+k*bw+bw*.15,y=H-B-h;return `<rect x="${x}" y="${y}" width="${bw*.7}" height="${h}" rx="3" fill="${k===im?'var(--alert)':'var(--ddl)'}"/>${(W>560||k===im)?`<text x="${x+bw*.35}" y="${y-6}" text-anchor="middle" font-size="12" fill="var(--ink)">${nf(v/1000,1)}k</text>`:''}<text x="${x+bw*.35}" y="${H-9}" text-anchor="middle" font-size="12" fill="var(--mut)">${MES[HIST.months[k].m]}</text>`}).join('')}
+    const s2=$('histProd'),W2=s2.clientWidth,H2=s2.clientHeight,pid=$('histSel').value||'sfc',v=HIST.data[pid]||[],r=st.find(x=>x.p.id===pid);
+    if(W2&&r){const L=44,Rr=16,T=16,B=28,lo=0,hi=Math.max(...v,r.mean+r.sd)*1.1,X=k=>L+(W2-L-Rr)*k/11,Y=y=>T+(H2-T-B)*(1-(y-lo)/(hi-lo));
+      const ticks=[0,.25,.5,.75,1].map(f=>hi*f);
+      s2.innerHTML=ticks.map(t=>`<line x1="${L}" x2="${W2-Rr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${nf(t)}</text>`).join('')+
+        `<rect x="${L}" y="${Y(r.mean+r.sd)}" width="${W2-L-Rr}" height="${Y(r.mean-r.sd)-Y(r.mean+r.sd)}" fill="var(--ddl)" opacity=".12"/>`+
+        `<line x1="${L}" x2="${W2-Rr}" y1="${Y(r.mean)}" y2="${Y(r.mean)}" stroke="var(--ddl)" stroke-dasharray="5 4"/>`+
+        `<text x="${W2-Rr}" y="${Y(r.mean+r.sd)-6}" text-anchor="end" font-size="12" fill="var(--mut)">promedio ± 1 desvío</text>`+
+        `<polyline points="${v.map((y,k)=>X(k)+','+Y(y)).join(' ')}" fill="none" stroke="var(--choc)" stroke-width="2.5" stroke-linejoin="round"/>`+
+        v.map((y,k)=>`<circle cx="${X(k)}" cy="${Y(y)}" r="3.5" fill="var(--choc)"/>${(W2>560||k%2===0)?`<text x="${X(k)}" y="${H2-9}" text-anchor="middle" font-size="12" fill="var(--mut)">${MES[HIST.months[k].m]}</text>`:''}`).join('')}
+  };
+  drawHist();
+}
+const histRO=new ResizeObserver(()=>drawHist&&drawHist());histRO.observe($('histTot'));histRO.observe($('histProd'));
+
+let redraw=null;
+function drawRoute(day){
+  const svg=$('map');
+  const byKey={},ret=[],sin=[];
+  for(const o of S.O.filter(o=>o.del===day)){
+    if(o.ent==='retira'){ret.push(o);continue}
+    const L=oLoc(o);if(!L){sin.push(o);continue}const k=o.tipo==='par'?'p'+o.id:'c'+o.cli;
+    (byKey[k]=byKey[k]||{key:k,n:oName(o),dir:o.dir,tel:o.tel,x:+L.x,y:+L.y,e:0}).e+=envs(o)}
+  const {seq,km}=route(Object.values(byKey));
+  $('rutList').innerHTML=(seq.length?`<li><b>Salida desde la fábrica</b></li>`+seq.map(s=>`<li>${esc(s.n)} <span class="note">${s.e} bolsas y bandejas · ${esc(s.dir||'')} · ${esc(s.tel||'')}</span></li>`).join('')+`<li><b>Regreso a la fábrica</b></li>`:'<li>No hay envíos ese día.</li>')
+    +(sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares, fuera del recorrido calculado</b><br>${sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}<br><span class="note">Se suman al recorrido cuando agreguemos el mapa con direcciones reales.</span></li>`:'')
+    +(ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
+  $('rutKm').textContent=seq.length?`≈ ${nf(km,1)} km de recorrido`:'';
+  redraw=()=>{
+    const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+    const all=[{x:0,y:0},...S.C,...seq];const xs=all.map(p=>p.x),ys=all.map(p=>p.y);
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    const m=40,sc=Math.min((W-2*m)/((x1-x0)||1),(H-2*m)/((y1-y0)||1));
+    const ox=(W-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2;
+    const X=x=>ox+(x-x0)*sc,Y=y=>H-(oy+(y-y0)*sc);
+    const path=[{x:0,y:0},...seq,{x:0,y:0}].map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join('');
+    svg.innerHTML=`<style>#map text{font:13px Rubik,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--pan);stroke-width:4px}</style>`+
+      (seq.length?`<path d="${path}" fill="none" stroke="var(--ddl)" stroke-width="3" stroke-linejoin="round"/>`:'')+
+      S.C.filter(c=>!seq.some(s=>s.key==='c'+c.id)).map(c=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="5" fill="var(--mut)" opacity=".5"/>`).join('')+
+      seq.map((c,k)=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="13" fill="var(--choc)" stroke="var(--ddl)" stroke-width="2"/><text x="${X(c.x)}" y="${Y(c.y)+4}" text-anchor="middle" style="fill:#fff;stroke:none;font-weight:700">${k+1}</text>${W>480?`<text x="${X(c.x)+17}" y="${Y(c.y)+4}">${esc(c.n)}</text>`:''}`).join('')+
+      `<rect x="${X(0)-11}" y="${Y(0)-11}" width="22" height="22" rx="4" fill="var(--alert)"/><text x="${X(0)+16}" y="${Y(0)+4}" style="font-weight:700">Fábrica</text>`;
+  };
+  redraw();
+}
+const mapRO=new ResizeObserver(()=>redraw&&redraw());mapRO.observe($('map'));
+
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  for(const x of document.querySelectorAll('#tabs button'))x.setAttribute('aria-selected',x===b);
+  for(const p of document.querySelectorAll('.panel'))p.hidden=p.id!=='p-'+b.dataset.t;
+  if(b.dataset.t==='rut'&&redraw)redraw();});
+$('pedTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;S.O=S.O.filter(o=>o.id!=b.dataset.del);save();render()});
+const fF=$('fFecha');fF.value=nextWork(TODAY);
+function syncForm(fill){
+  const tipo=$('fTipo').value,ent=$('fEnt').value;
+  $('lCli').hidden=tipo!=='com';$('lNom').hidden=tipo!=='par';$('lDir').hidden=ent!=='envio';
+  if(fill&&tipo==='com'){const c=C($('fCli').value);if(c){$('fDir').value=c.dir||'';$('fTel').value=c.tel||''}}
+}
+$('fCli').addEventListener('change',()=>syncForm(true));
+$('fTipo').addEventListener('change',()=>{if($('fTipo').value==='par'){$('fDir').value='';$('fTel').value=''}syncForm(true)});
+$('fEnt').addEventListener('change',()=>syncForm(false));
+$('pedForm').addEventListener('submit',e=>{e.preventDefault();
+  const q={};let t=0;for(const p of S.P){const v=Math.max(0,Math.round(+$('fq-'+p.id).value||0));if(v){q[p.id]=v;t+=v}}
+  const msg=$('fMsg'),tipo=$('fTipo').value,ent=$('fEnt').value,nom=$('fNom').value.trim(),dir=$('fDir').value.trim(),tel=$('fTel').value.trim();
+  if(tipo==='par'&&!nom){msg.textContent='Escribí el nombre del cliente.';return}
+  if(ent==='envio'&&!dir){msg.textContent='Falta la dirección de envío.';return}
+  if(tipo==='par'&&!tel){msg.textContent='Dejá un teléfono de contacto.';return}
+  if(!t){msg.textContent='Cargá al menos una bolsa o bandeja.';return}
+  if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
+  if(fF.value<=TODAY){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
+  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q};
+  if(tipo==='com')o.cli=+$('fCli').value;else o.nom=nom;
+  S.O.push(o);save();
+  for(const p of S.P)$('fq-'+p.id).value=0;
+  if(tipo==='par'){$('fNom').value='';$('fDir').value='';$('fTel').value=''}
+  msg.textContent='Pedido agregado. El plan y el MRP ya se recalcularon.';render()});
+$('mrpIns').addEventListener('change',render);
+$('histSel').addEventListener('change',()=>drawHist&&drawHist());
+$('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
+$('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
+  if(t.id==='cCap'&&v>0)S.cap=v;
+  else if(t.id==='cAnt'&&v>=1)S.ant=Math.round(v);
+  else if(t.dataset.ins){const i=S.I.find(x=>x.id===t.dataset.ins);if(v>=0&&!(t.dataset.f==='pres'&&v<=0))i[t.dataset.f]=v}
+  else if(t.dataset.penv)P(t.dataset.penv).env=t.value;
+  else if(t.dataset.peq&&v>0)P(t.dataset.peq).eq=v;
+  else if(t.dataset.pm&&v>=0&&v<100)P(t.dataset.pm).m=v;
+  else if(t.dataset.rp&&v>=0)P(t.dataset.rp).rec[t.dataset.ri]=v;
+  else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:v}
+  save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
+$('reset').addEventListener('click',()=>{S=seed();save();$('fProds').innerHTML='';render();syncForm(true)});
+render();syncForm(true);
+}
+</script>
+</body>
+</html>
