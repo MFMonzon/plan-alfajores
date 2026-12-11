@@ -566,7 +566,7 @@ function drawRoute(day){
   redraw=()=>{
     const el=$('map');if(!el.clientWidth)return;
     if(!window.L){el.innerHTML='<p class="note" style="padding:16px">No se pudo cargar el mapa.</p>';return}
-    if(!LM){LM=L.map(el,{scrollWheelZoom:false});L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',maxZoom:19}).addTo(LM);L.control.scale({imperial:false}).addTo(LM);LG=L.layerGroup().addTo(LM)}
+    if(!LM){LM=L.map(el,{scrollWheelZoom:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; colaboradores de OpenStreetMap',maxZoom:19}).addTo(LM);L.control.scale({imperial:false}).addTo(LM);LG=L.layerGroup().addTo(LM)}
     LM.invalidateSize();LG.clearLayers();
     const pin=(t,cls)=>L.divIcon({className:'',html:`<div class="pin ${cls||''}">${t}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
     const F=[S.fab.lat,S.fab.lon],b=[F];
