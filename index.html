@@ -158,12 +158,12 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <h2 id="pmpTitle">Plan de producción</h2>
 <ul class="alerts" id="pmpAlerts"></ul>
 <div class="days" id="pmpDays"></div>
-<details class="det"><summary>Ver detalle (gráfico de carga y tabla completa)</summary>
+<div hidden aria-hidden="true">
 <div class="chart" id="chart"></div>
 <div class="legend"><span><i style="border:2px dashed var(--mut)"></i>Carga si todo se hiciera el día anterior a la entrega</span><span><i style="background:var(--ddl)"></i>Plan ajustado</span><span><i style="background:var(--alert);height:3px"></i>Capacidad diaria</span></div>
 <p class="note" id="pmpMerma"></p>
 <div class="scroll"><table id="pmpTable"></table></div>
-</details>
+</div>
 </section>
 
 <section class="panel" id="p-mrp" hidden>
