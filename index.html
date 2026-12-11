@@ -127,7 +127,7 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 </form>
 <div>
 <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between"><h2 style="margin:0">Pedidos cargados</h2><label>Mostrar <select id="pedFil"><option value="activos">Sin entregar</option><option value="todos">Todos</option><option value="pendiente">Pendientes</option><option value="en producción">En producción</option><option value="listo">Listos</option><option value="entregado">Entregados</option></select> <span class="note" id="pedCount"></span></label></div>
-<p class="note">Datos de ejemplo. Los pedidos listos o entregados salen del plan de producción y del MRP, y los entregados también salen de las rutas.</p>
+<p class="note">Datos de ejemplo. El estado se calcula solo: <b>pendiente</b> hasta que empieza su producción, <b>en producción</b> el día que el plan lo fabrica, <b>listo</b> el día de la entrega y <b>entregado</b> después. Si hace falta, se cambia a mano. Los listos y entregados salen del plan y del MRP, y los entregados también de las rutas.</p>
 <div class="scroll"><table id="pedTable"></table></div>
 </div>
 </section>
@@ -326,6 +326,7 @@ if(!S||!S.P)S=seed();
 if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));for(const c of [{n:'Súper Petrelli (Libertad y Sarmiento)',dir:'Libertad y Sarmiento, frente a la plaza, Santo Tomé',tel:'342 555-0111',lat:-31.6620,lon:-60.7593},{n:'Súper Petrelli (Av. Luján)',dir:'Av. Luján 2641, Santo Tomé',tel:'342 555-0112',lat:-31.6713,lon:-60.7676},{n:'Súper Petrelli (H. Yrigoyen)',dir:'Hipólito Yrigoyen 3401, Santo Tomé',tel:'342 555-0113',lat:-31.6841,lon:-60.7666}])S.C.push({id:++id,...c});try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 {const c=S.C.find(c=>c.n==='Súper Petrelli (Calle 59)');if(c){c.n='Súper Petrelli (Libertad y Sarmiento)';c.dir='Libertad y Sarmiento, frente a la plaza, Santo Tomé';c.lat=-31.6620;c.lon=-60.7593;for(const o of S.O)if(o.cli===c.id&&o.tipo==='com')o.dir=c.dir;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}}
 {const T={'Súper Petrelli (Libertad y Sarmiento)':'342 555-0111','Súper Petrelli (Av. Luján)':'342 555-0112','Súper Petrelli (H. Yrigoyen)':'342 555-0113'};let ch=false;for(const c of S.C)if(T[c.n]&&!c.tel){c.tel=T[c.n];ch=true}if(ch)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+for(const o of S.O){if(o.est){if(o.est!=='pendiente'&&!o.estMan)o.estMan=o.est;delete o.est}}
 if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
@@ -334,8 +335,12 @@ const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
 const hasLoc=c=>c&&c.lat!=null&&c.lon!=null&&c.lat!==''&&c.lon!=='';
 const oLoc=o=>o.tipo==='par'?null:(hasLoc(C(o.cli))?C(o.cli):null);
 const EST=['pendiente','en producción','listo','entregado'];
-const est=o=>o.est||'pendiente';
-const inPlan=o=>!['listo','entregado'].includes(est(o));
+const baseEst=o=>o.del<TODAY?'entregado':o.del===TODAY?'listo':'pendiente';
+let lastM=null;
+const oProds=o=>{const ps=new Set(Object.keys(o.q).filter(p=>o.q[p]>0));for(const [m,q] of Object.entries(o.mx||{}))if(q>0&&MXo(m))for(const p of Object.keys(MXo(m).comp))if(MXo(m).comp[p]>0)ps.add(p);return ps};
+const autoEst=o=>{const b=baseEst(o);if(b==='pendiente'&&lastM)for(const p of oProds(o))if((lastM.lotDays[p+'|'+o.del]||new Set()).has(TODAY))return 'en producción';return b};
+const est=o=>o.estMan||autoEst(o);
+const inPlan=o=>!['listo','entregado'].includes(o.estMan||baseEst(o));
 const MXo=id=>S.MX.find(m=>m.id===id);
 const mxSize=m=>Object.values(m.comp).reduce((a,b)=>a+(+b||0),0);
 const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0)+Object.values(o.mx||{}).reduce((a,b)=>a+(+b||0),0);
@@ -358,7 +363,7 @@ function pmp(){
   }
   const lots=Object.entries(agg).map(([k,dm])=>{const [p,del]=k.split('|');const m=P(p).m/100;return{p,del,dm,q:Math.ceil(dm/(1-m)-1e-9)}})
     .sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:P(b.p).eq-P(a.p).eq);
-  const free={},plan={},want={},unmet=[],moved=[],fam={},naive={};
+  const free={},plan={},want={},unmet=[],moved=[],fam={},naive={},lotDays={};
   const fr=d=>free[d]??(free[d]=S.cap);
   let demand=0,prod=0;
   for(const l of lots){
@@ -378,7 +383,7 @@ function pmp(){
     for(const d of cands){
       if(rem<=0)break;
       const take=Math.min(rem,Math.floor(fr(d)/eq+1e-9));
-      if(take>0){(plan[d]=plan[d]||{})[l.p]=(plan[d][l.p]||0)+take;free[d]-=take*eq;rem-=take;(fam[d]=fam[d]||new Set()).add(f);if(d!==pref)moved.push({p:l.p,q:take,from:pref,to:d,del:l.del})}
+      if(take>0){(plan[d]=plan[d]||{})[l.p]=(plan[d][l.p]||0)+take;free[d]-=take*eq;rem-=take;(fam[d]=fam[d]||new Set()).add(f);(lotDays[l.p+'|'+l.del]=lotDays[l.p+'|'+l.del]||new Set()).add(d);if(d!==pref)moved.push({p:l.p,q:take,from:pref,to:d,del:l.del})}
     }
     if(rem>0)unmet.push({p:l.p,q:rem,del:l.del});
   }
@@ -386,7 +391,7 @@ function pmp(){
   const all=[...Object.keys(plan),...Object.keys(want),...Object.keys(pkg)].sort();
   const days=[];if(all.length){let d=all[0]<TODAY?TODAY:all[0];if(isSun(d))d=nextWork(d);while(d<=all[all.length-1]){days.push(d);d=nextWork(d)}}
   const load=d=>Object.entries(plan[d]||{}).reduce((s,[p,q])=>s+q*P(p).eq,0);
-  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges};
+  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges,lotDays};
 }
 
 function mrp(M){
@@ -416,7 +421,7 @@ function route(stops){
 
 const $=id=>document.getElementById(id);
 function render(){
-  const M=pmp(),R=mrp(M);
+  const M=pmp(),R=mrp(M);lastM=M;
   const buys=[];for(const i of S.I)for(const r of R[i.id])if(r.lot>0)buys.push({i,...r});
   buys.sort((a,b)=>a.rel<b.rel?-1:a.rel>b.rel?1:0);
   const urgent=buys.filter(b=>b.rel<=TODAY);
@@ -447,7 +452,7 @@ function render(){
   $('pedCount').textContent=`${shown.length} de ${S.O.length} pedidos`;
   $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th>Estado</th><th></th></tr></thead><tbody>`+
     (shown.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
-      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido">${EST.map(x=>`<option value="${x}"${x===est(o)?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido"><option value=""${o.estMan?'':' selected'}>${(a=>a[0].toUpperCase()+a.slice(1))(autoEst(o))} (auto)</option>${EST.map(x=>`<option value="${x}"${x===o.estMan?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
   if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
@@ -630,7 +635,7 @@ function setEdit(o){
 $('pedTable').addEventListener('click',e=>{const d=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
   if(d){S.O=S.O.filter(o=>o.id!=d.dataset.del);if(editId==d.dataset.del)setEdit(null);save();render()}
   else if(ed){const o=S.O.find(o=>o.id==ed.dataset.edit);if(o)setEdit(o)}});
-$('pedTable').addEventListener('change',e=>{const s=e.target.closest('[data-est]');if(!s)return;const o=S.O.find(o=>o.id==s.dataset.est);if(o){o.est=s.value;save();render()}});
+$('pedTable').addEventListener('change',e=>{const s=e.target.closest('[data-est]');if(!s)return;const o=S.O.find(o=>o.id==s.dataset.est);if(o){if(s.value)o.estMan=s.value;else delete o.estMan;save();render()}});
 $('pedFil').addEventListener('change',render);
 $('fCancel').addEventListener('click',()=>setEdit(null));
 const fF=$('fFecha');fF.value=nextWork(TODAY);
@@ -653,7 +658,7 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
   if(fF.value<=TODAY&&!editId){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
   const prev=editId?S.O.find(x=>x.id===editId):null;
-  const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx,est:prev?est(prev):'pendiente'};let saved=false;
+  const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx};if(prev&&prev.estMan)o.estMan=prev.estMan;let saved=false;
   if(tipo==='com')o.cli=+$('fCli').value;
   else if($('fSave').checked){const id=Math.max(0,...S.C.map(c=>c.id))+1;S.C.push({id,n:nom,dir,tel,lat:null,lon:null});o.tipo='com';o.cli=id;saved=true}
   else o.nom=nom;
