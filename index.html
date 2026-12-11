@@ -171,6 +171,22 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .todaywrap .masa.emb{margin-top:10px;border-top:0;padding-top:0}
 @media(max-width:760px){.todaywrap .dbody{grid-template-columns:minmax(0,1fr)}.todaywrap .masa.emb{border-top:2px solid var(--line);padding-top:12px}}
 #pmpDays .day{opacity:.92}
+.ctrl{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--pan)}
+.ctq{margin:0 0 10px;font-weight:700;font-size:16px}
+.ctq.okm{color:#2e7d32;margin:0 0 8px}
+.ctq.warn{color:var(--choc)}
+.cbtn{display:flex;gap:8px;flex-wrap:wrap}
+.cbtn .pri{background:var(--choc);color:#fff;border-color:var(--choc);font-weight:700}
+.fl{list-style:none;margin:0 0 12px;padding:0}
+.fl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.fl label{display:flex;align-items:center;gap:8px;font-weight:600;min-height:36px;cursor:pointer}
+.fl input[type=checkbox]{width:20px;height:20px;accent-color:var(--choc)}
+.fl .fq{margin-left:auto;font-size:14px;color:var(--mut)}
+.fl .fq input{width:72px;min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:8px;text-align:right}
+.masa li.falto .fmsg{color:#c62828;font-weight:600}
+.masa li.falto.all b,.masa li.falto.all .pn{text-decoration:line-through;color:var(--mut)}
+.rtag{font-size:12px;font-weight:700;color:var(--choc);background:var(--pan);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
+
 details.rec{margin-top:6px}
 details.rec summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--choc);min-height:36px;display:inline-flex;align-items:center}
 :root[data-theme=dark] details.rec summary{color:#cfe0f5}
@@ -389,6 +405,7 @@ if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));fo
 for(const o of S.O){if(o.est){if(o.est!=='pendiente'&&!o.estMan)o.estMan=o.est;delete o.est}}
 if(!S.envDays)S.envDays=[2,4];
 if(!S.envMode)S.envMode='flex';
+if(!S.falta)S.falta={};if(!S.ok)S.ok={};
 if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
@@ -452,11 +469,28 @@ function pmp(){
     }
     if(rem>0)unmet.push({p:l.p,q:rem,del:l.del});
   }
+  // lo que faltó hoy se reprograma en los próximos días hábiles (primero las entregas con más margen)
+  const FT=S.falta[TODAY]||{},falta={},resched=[];
+  for(const [p,s0] of Object.entries(FT)){
+    const pr=P(p),have=(plan[TODAY]||{})[p]||0;let s=Math.min(s0,have);if(!pr||!(s>0))continue;
+    falta[p]=s;plan[TODAY][p]-=s;if(!plan[TODAY][p])delete plan[TODAY][p];if(!Object.keys(plan[TODAY]).length)delete plan[TODAY];
+    const eq=pr.eq,f=pr.masa,dt=det[TODAY][p];
+    for(const del of Object.keys(dt).sort().reverse()){
+      if(s<=0)break;let q=Math.min(s,dt[del]);dt[del]-=q;if(!dt[del])delete dt[del];s-=q;
+      const ok=[],late=[];let x=nextWork(TODAY);while(x<=prevWork(del)){ok.push(x);x=nextWork(x)}
+      for(let k=0;k<6;k++){late.push(x);x=nextWork(x)}
+      ok.sort((a,b)=>((fam[a]&&fam[a].has(f))?0:1)-((fam[b]&&fam[b].has(f))?0:1)||(a<b?-1:1));
+      for(const d of [...ok,...late]){if(q<=0)break;const take=Math.min(q,Math.floor(fr(d)/eq+1e-9));
+        if(take>0){(plan[d]=plan[d]||{})[p]=(plan[d][p]||0)+take;free[d]-=take*eq;q-=take;(fam[d]=fam[d]||new Set()).add(f);((det[d]=det[d]||{})[p]=det[d][p]||{})[del]=(det[d][p][del]||0)+take;resched.push({p,q:take,to:d,del,late:d>=del})}}
+      if(q>0)unmet.push({p,q,del});
+    }
+    if(!Object.keys(dt).length)delete det[TODAY][p];
+  }
   const changes=Object.values(fam).reduce((a,x)=>a+x.size,0),naiveChanges=Object.values(naive).reduce((a,x)=>a+x.size,0);
   const all=[...Object.keys(plan),...Object.keys(want),...Object.keys(pkg)].sort();
   const days=[];if(all.length){let d=all[0]<TODAY?TODAY:all[0];if(isSun(d))d=nextWork(d);while(d<=all[all.length-1]){days.push(d);d=nextWork(d)}}
   const load=d=>Object.entries(plan[d]||{}).reduce((s,[p,q])=>s+q*P(p).eq,0);
-  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges,lotDays,det};
+  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges,lotDays,det,falta,resched};
 }
 
 function mrp(M){
@@ -503,7 +537,8 @@ function render(){
   $('chart').innerHTML=`<div class="capl" style="bottom:calc(${S.cap/mx*100}% * (250 - 26) / 250 + 26px)"><span>Capacidad ${nf(S.cap)}</span></div>`+M.days.map(d=>{const w=M.want[d]||0,l=M.load(d);
     return `<div class="col"><div class="bar"><div class="want" style="height:${w/mx*100}%"></div><div class="got" style="height:${l/mx*100}%"></div><div class="val" style="bottom:${Math.max(w,l)/mx*100}%">${nf(l)}</div></div><div class="dl">${lab(d)}</div></div>`}).join('');
   const peak=M.days.reduce((a,d)=>(M.want[d]||0)>(M.want[a]||0)?d:a,M.days[0]);
-  $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')
+  $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')+
+    M.resched.filter(r=>r.late).map(r=>`<li><b>${nf(r.q)} ${esc(P(r.p).n)}</b> que faltaron hoy ${r.to===r.del?`se hacen el mismo día de la entrega (${lab(r.del)}). Avisale al cliente que puede llegar más tarde.`:`recién se pueden hacer el ${lab(r.to)} y la entrega del ${lab(r.del)} queda atrasada. Avisale al cliente o sumá horas extra.`}</li>`).join('')
     ;
   const DL=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],ML=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const MASA={santafesina:'Masa santafesina',chocolate:'Masa de chocolate',maicena:'Masa de maicena'};
@@ -520,12 +555,29 @@ function render(){
     const nm={b12:'bandejas x 12',b6:'bandejas x 6',bol:'bolsas impresas',eti:'etiquetas'};
     return `<div class="masa emb"><span class="tag emb">Envasado</span>`+Object.keys(g).sort().map(del=>`<p class="para2">Para entregar el ${dshort(del)}</p><ul>${g[del].map(o=>`<li><b class="cl">${esc(oName(o))}</b><span class="et">${esc(envTxt(o))}</span></li>`).join('')}</ul>`).join('')+
       `<p class="note" style="margin:8px 0 0">Se usan ${Object.entries(nm).filter(([k])=>use[k]).map(([k,n])=>`${nf(use[k])} ${n}`).join(', ')}</p></div>`};
-  const pdays=[...new Set([...M.days.filter(d=>M.plan[d]&&Object.values(M.plan[d]).some(q=>q>0)),...Object.keys(pack)])].sort();
-  const card=d=>{const t=prs(d),dt=M.det[d]||{};
-    const groups={};for(const p of S.P){const q=(M.plan[d]||{})[p.id];if(q>0)(groups[p.masa]=groups[p.masa]||[]).push(p)}
-    return `<article class="day${d===TODAY?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${d===TODAY?'<span class="badge">Hoy</span>':''}</header><div class="dbody"><div class="prod">`+
-      Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(p=>`<li><b>${nf(M.plan[d][p.id])}</b> ${esc(p.n)}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`).join('')}</ul>${recHTML(ps,d)}</div>`).join('')+
-      (M.plan[d]?`<footer>${nf(Object.values(M.plan[d]).reduce((a,b)=>a+b,0))} alfajores para producir</footer>`:'<p class="note">Sin producción este día.</p>')+`</div>`+packHTML(d)+`</div></article>`};
+  const hasF=Object.keys(M.falta).length>0;
+  const pdays=[...new Set([...(hasF?[TODAY]:[]),...M.days.filter(d=>M.plan[d]&&Object.values(M.plan[d]).some(q=>q>0)),...Object.keys(pack)])].sort();
+  const ctrlHTML=()=>{const ps=S.P.filter(p=>((M.plan[TODAY]||{})[p.id]||0)+(M.falta[p.id]||0)>0);if(!ps.length)return '';
+    const hasF=Object.keys(M.falta).length>0;let h='<div class="ctrl">';
+    if(faltaOpen){h+=`<p class="ctq">Marcá lo que no se hizo</p><ul class="fl">${ps.map(p=>{const tot=((M.plan[TODAY]||{})[p.id]||0)+(M.falta[p.id]||0),f=M.falta[p.id]||0;
+        return `<li><label><input type="checkbox" data-fp="${p.id}"${f?' checked':''}> ${esc(p.n)}</label><span class="fq"${f?'':' hidden'}>faltaron <input type="number" data-fq="${p.id}" min="1" max="${tot}" value="${f||tot}"> de ${nf(tot)}</span></li>`}).join('')}</ul>
+        <div class="cbtn"><button class="pri" data-fsave>Reacomodar el plan</button><button data-fcancel>Cancelar</button></div>`}
+    else if(hasF)h+=`<p class="ctq warn">Faltó parte de la producción y el plan ya se reacomodó.</p><div class="cbtn"><button data-fopen>Corregir</button><button data-fundo>Al final se hizo todo</button></div>`;
+    else if(S.ok[TODAY])h+=`<p class="ctq okm">✓ Producción de hoy cumplida</p><div class="cbtn"><button data-fopen>Faltó algo</button></div>`;
+    else h+=`<p class="ctq">¿Se cumplió la producción de hoy?</p><div class="cbtn"><button class="pri" data-fok>Sí, todo</button><button data-fopen>Faltó algo</button></div><p class="note" style="margin:6px 0 0">Si no marcás nada, se toma como hecha.</p>`;
+    return h+'</div>'};
+  const card=d=>{const t=prs(d),dt=M.det[d]||{},isT=d===TODAY;
+    const qd=p=>((M.plan[d]||{})[p.id]||0)+(isT?(M.falta[p.id]||0):0);
+    const groups={};for(const p of S.P){if(qd(p)>0)(groups[p.masa]=groups[p.masa]||[]).push(p)}
+    const rs=M.resched.filter(r=>r.to===d);
+    const li=p=>{const f=isT?(M.falta[p.id]||0):0,q=qd(p),r=rs.filter(x=>x.p===p.id).reduce((a,x)=>a+x.q,0);
+      if(f){const to=[...new Set(M.resched.filter(x=>x.p===p.id).map(x=>dshort(x.to)))];
+        return `<li class="falto${f>=q?' all':''}"><b>${nf(q)}</b> <span class="pn">${esc(p.n)}</span><span class="para fmsg">faltaron ${nf(f)}${to.length?' · pasan al '+to.join(' y '):''}</span></li>`}
+      return `<li><b>${nf(q)}</b> ${esc(p.n)}${r?`<span class="rtag">${nf(r)} reprogramados</span>`:''}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`};
+    const tot=Object.values(M.plan[d]||{}).reduce((a,b)=>a+b,0);
+    return `<article class="day${isT?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${isT?'<span class="badge">Hoy</span>':''}</header><div class="dbody"><div class="prod">`+
+      Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(li).join('')}</ul>${ps.some(p=>(M.plan[d]||{})[p.id]>0)?recHTML(ps.filter(p=>(M.plan[d]||{})[p.id]>0),d):''}</div>`).join('')+
+      (Object.keys(groups).length?`<footer>${nf(tot)} alfajores para producir${isT&&Object.keys(M.falta).length?' (sin lo que faltó)':''}</footer>`:'<p class="note">Sin producción este día.</p>')+(isT?ctrlHTML():'')+`</div>`+packHTML(d)+`</div></article>`};
   const rest=pdays.filter(d=>d!==TODAY);
   $('pmpToday').innerHTML=pdays.includes(TODAY)?card(TODAY):`<article class="day today"><header><h3>${(t=>DL[t.getDay()]+' '+t.getDate()+' de '+ML[t.getMonth()])(prs(TODAY))}</h3><span class="badge">Hoy</span></header><p class="note">Hoy no hay nada para producir ni envasar.</p></article>`;
   $('pmpDays').innerHTML=rest.map(card).join('')||'<p class="note">No hay nada más planificado.</p>';
@@ -721,6 +773,16 @@ function setEdit(o){
   for(const p of S.P)$('fq-'+p.id).value=o.q[p.id]||0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=(o.mx||{})[m.id]||0}
   $('pedForm').scrollIntoView({behavior:'smooth',block:'start'});
 }
+let faltaOpen=false;
+$('pmpToday').addEventListener('click',e=>{const t=e.target;
+  if(t.closest('[data-fok]')){S.ok[TODAY]=true;delete S.falta[TODAY];save();render()}
+  else if(t.closest('[data-fopen]')){faltaOpen=true;render()}
+  else if(t.closest('[data-fcancel]')){faltaOpen=false;render()}
+  else if(t.closest('[data-fundo]')){delete S.falta[TODAY];S.ok[TODAY]=true;save();render()}
+  else if(t.closest('[data-fsave]')){const f={};for(const c of document.querySelectorAll('#pmpToday [data-fp]'))if(c.checked){const i=document.querySelector(`#pmpToday [data-fq="${c.dataset.fp}"]`);const v=Math.min(+i.max,Math.max(0,Math.round(+i.value||0)));if(v>0)f[c.dataset.fp]=v}
+    if(Object.keys(f).length){S.falta[TODAY]=f;delete S.ok[TODAY]}else{delete S.falta[TODAY];S.ok[TODAY]=true}
+    faltaOpen=false;save();render()}});
+$('pmpToday').addEventListener('change',e=>{const c=e.target.closest('[data-fp]');if(c){const sp=c.closest('li').querySelector('.fq');sp.hidden=!c.checked}});
 $('pedTable').addEventListener('click',e=>{const d=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
   if(d){S.O=S.O.filter(o=>o.id!=d.dataset.del);if(editId==d.dataset.del)setEdit(null);save();render()}
   else if(ed){const o=S.O.find(o=>o.id==ed.dataset.edit);if(o)setEdit(o)}});
