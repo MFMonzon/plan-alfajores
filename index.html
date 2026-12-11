@@ -97,6 +97,7 @@ h3{font-weight:700;letter-spacing:-.01em}
 .adel{color:var(--ddl);font-weight:500}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;margin:1px 0;color:#fff;white-space:nowrap}
 .tag.santafesina{background:#2f6db5}.tag.chocolate{background:#5a3423}.tag.maicena{background:#b08a1e}.tag.par{background:var(--alert)}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}.chk input{width:20px;height:20px;min-height:0;accent-color:var(--choc)}
 select.est{min-height:36px;padding:4px 8px;font-size:14px;font-weight:600;border-radius:99px}
 select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e1{background:#e3eefc;color:#1f4f8f;border-color:#a9c6ef}select.est.e2{background:#e2f4e8;color:#1f6b3a;border-color:#a6d8b6}select.est.e3{background:#eceef1;color:#5f6b7a;border-color:#cfd5dc}
 #lXY[hidden],[hidden]{display:none!important}
@@ -112,8 +113,9 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 <label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Cliente habitual</option><option value="par">Cliente nuevo</option></select></label>
 <label id="lCli">Cliente<br><select id="fCli" style="width:100%"></select></label>
 <label id="lNom" hidden>Nombre<br><input id="fNom" style="width:100%" autocomplete="off"></label>
-<label>Fecha de entrega<br><input type="date" id="fFecha" style="width:100%" required></label>
 <label>Entrega<br><select id="fEnt" style="width:100%"><option value="envio">Envío</option><option value="retira">Retira en fábrica</option></select></label>
+<label id="lFechaEnv">Fecha de envío<br><select id="fFechaEnv" style="width:100%"></select></label>
+<label id="lFecha" hidden>Fecha de retiro<br><input type="date" id="fFecha" style="width:100%"></label>
 <label id="lDir">Dirección de envío<br><input id="fDir" style="width:100%" autocomplete="off"></label>
 <label>Teléfono de contacto<br><input id="fTel" type="tel" style="width:100%" autocomplete="off"></label>
 </div>
@@ -243,6 +245,8 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <label>Adelanto máximo (días hábiles)<br><input type="number" id="cAnt" min="1" max="5" style="width:9em"></label>
 <button id="reset">Restablecer datos de ejemplo</button>
 </div>
+<h3>Días de envío</h3>
+<div id="envDays" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:20px"></div>
 <h3>Productos</h3>
 <div class="scroll"><table id="prodTable"></table></div>
 <h3 style="margin-top:28px">Bandejas mixtas</h3>
@@ -337,16 +341,17 @@ function seed(){
     {id:7,n:'Despensa Norte',dir:'Bv. Norte 1500',tel:'342 555-0107',lat:-31.6050,lon:-60.7000},
     {id:8,n:'Minimercado Sol',dir:'Del Sol 640',tel:'342 555-0108',lat:-31.6400,lon:-60.7200}];
   let d=TODAY,days=[];for(let k=0;k<6;k++){d=nextWork(d);days.push(d)}
+  let e=TODAY;const ed=[];while(ed.length<4){e=add(e,1);if([2,4].includes(prs(e).getDay()))ed.push(e)}
   const O=[
     [1,0,{sfc:6,sfch:4,chg:3}],[2,0,{mzc:4,gl:3}],[4,0,{sfc:3,chc:2}],
     [3,1,{sfc:8,chg:4,gl:3}],[5,1,{sfc:5,chc:6,mzg:4}],
     [1,2,{sfc:10,sfch:8,chg:4}],[6,2,{mzc:6,gl:5,con:4}],[8,2,{sfc:4,chc:3}],
     [7,3,{sfc:6,gl:3,con:2}],[2,3,{mzc:4,mzg:3}],
     [3,4,{sfc:6,chc:4,mzc:3}],[5,4,{chg:4,mzg:4}],[4,5,{sfc:4,gl:2,con:2}]];
-  const ord=O.map((o,i)=>{const c=C.find(x=>x.id===o[0]);return{id:i+1,tipo:'com',cli:o[0],ent:'envio',dir:c.dir,tel:c.tel,del:days[o[1]],q:o[2]}});
+  const ord=O.map((o,i)=>{const c=C.find(x=>x.id===o[0]);return{id:i+1,tipo:'com',cli:o[0],ent:'envio',dir:c.dir,tel:c.tel,del:ed[Math.min(3,Math.floor(o[1]*4/6))],q:o[2]}});
   ord.push({id:ord.length+1,tipo:'par',nom:'Laura Gómez',ent:'retira',dir:'',tel:'342 555-0190',del:days[1],q:{sfc:2}});
-  ord.push({id:ord.length+1,tipo:'par',nom:'Martín Ríos',ent:'envio',dir:'Belgrano 2300',tel:'342 555-0191',del:days[3],q:{chg:2,mzg:1}});
-  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1,fab:{dir:'J. J. Paso 4750, Santo Tomé',lat:-31.6680,lon:-60.7640},cost:{fac:1.3,cons:10,comb:1500,mant:80,vel:30,hora:4000,parada:10},kmReal:{},wa:''};
+  ord.push({id:ord.length+1,tipo:'par',nom:'Martín Ríos',ent:'envio',dir:'Belgrano 2300',tel:'342 555-0191',del:ed[2],q:{chg:2,mzg:1}});
+  return {envDays:[2,4],P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1,fab:{dir:'J. J. Paso 4750, Santo Tomé',lat:-31.6680,lon:-60.7640},cost:{fac:1.3,cons:10,comb:1500,mant:80,vel:30,hora:4000,parada:10},kmReal:{},wa:''};
 }
 const KEY='alf-pmp-v6';
 let S;
@@ -356,6 +361,7 @@ if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));fo
 {const c=S.C.find(c=>c.n==='Súper Petrelli (Calle 59)');if(c){c.n='Súper Petrelli (Libertad y Sarmiento)';c.dir='Libertad y Sarmiento, frente a la plaza, Santo Tomé';c.lat=-31.6620;c.lon=-60.7593;for(const o of S.O)if(o.cli===c.id&&o.tipo==='com')o.dir=c.dir;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}}
 {const T={'Súper Petrelli (Libertad y Sarmiento)':'342 555-0111','Súper Petrelli (Av. Luján)':'342 555-0112','Súper Petrelli (H. Yrigoyen)':'342 555-0113'};let ch=false;for(const c of S.C)if(T[c.n]&&!c.tel){c.tel=T[c.n];ch=true}if(ch)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 for(const o of S.O){if(o.est){if(o.est!=='pendiente'&&!o.estMan)o.estMan=o.est;delete o.est}}
+if(!S.envDays)S.envDays=[2,4];
 if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
@@ -363,6 +369,9 @@ const size=p=>ENV[p.env].size;
 const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
 const hasLoc=c=>c&&c.lat!=null&&c.lon!=null&&c.lat!==''&&c.lon!=='';
 const oLoc=o=>o.tipo==='par'?null:(hasLoc(C(o.cli))?C(o.cli):null);
+const DLN=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const isEnvDay=x=>S.envDays.includes(prs(x).getDay());
+const nextEnvDays=(n,from)=>{const out=[];let x=from||TODAY;for(let k=0;k<120&&out.length<n;k++){x=add(x,1);if(isEnvDay(x))out.push(x)}return out};
 const EST=['pendiente','en producción','listo','entregado'];
 const baseEst=o=>o.del<TODAY?'entregado':o.del===TODAY?'listo':'pendiente';
 let lastM=null;
@@ -501,7 +510,7 @@ function render(){
   $('pedCount').textContent=`${shown.length} de ${S.O.length} pedidos`;
   $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th>Estado</th><th></th></tr></thead><tbody>`+
     (shown.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
-      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido"><option value=""${o.estMan?'':' selected'}>${(a=>a[0].toUpperCase()+a.slice(1))(autoEst(o))} (auto)</option>${EST.map(x=>`<option value="${x}"${x===o.estMan?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío'+(isEnvDay(o.del)?'':' <span class="tag par">día sin envío</span>')+'<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido"><option value=""${o.estMan?'':' selected'}>${(a=>a[0].toUpperCase()+a.slice(1))(autoEst(o))} (auto)</option>${EST.map(x=>`<option value="${x}"${x===o.estMan?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
   if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
@@ -522,6 +531,7 @@ function render(){
 
   renderStats(M,R);
   $('cCap').value=S.cap;$('cAnt').value=S.ant;
+  $('envDays').innerHTML=[1,2,3,4,5,6].map(k=>`<label class="chk"><input type="checkbox" data-envday="${k}"${S.envDays.includes(k)?' checked':''}> ${DLN[k]}</label>`).join('');
   $('prodTable').innerHTML=`<thead><tr><th>Producto</th><th>Envase</th><th>Equiv.</th><th>Merma %</th></tr></thead><tbody>`+
     S.P.map(p=>`<tr><td>${esc(p.n)}</td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td></tr>`).join('')+'</tbody>';
   $('insTable').innerHTML=`<thead><tr><th>Insumo</th><th>Unidad</th><th>Stock</th><th>Presentación</th><th>Demora (días)</th><th>Stock seguridad</th></tr></thead><tbody>`+
@@ -676,7 +686,7 @@ function setEdit(o){
   $('fBtn').textContent=o?'Guardar cambios':'Agregar pedido';$('fCancel').hidden=!o;$('fMsg').textContent='';
   if(!o){for(const p of S.P)$('fq-'+p.id).value=0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}$('fNom').value='';$('fSave').checked=false;$('fTipo').value='com';fF.value=nextWork(TODAY);syncForm(true);return}
   $('fTipo').value=o.tipo;if(o.tipo==='com')$('fCli').value=o.cli;else $('fNom').value=o.nom||'';
-  $('fEnt').value=o.ent;syncForm(false);$('fDir').value=o.dir||'';$('fTel').value=o.tel||'';fF.value=o.del;$('fSave').checked=false;
+  $('fEnt').value=o.ent;fF.value=o.del;fillEnvSel(o.ent==='envio'?o.del:null);syncForm(false);$('fDir').value=o.dir||'';$('fTel').value=o.tel||'';$('fSave').checked=false;
   for(const p of S.P)$('fq-'+p.id).value=o.q[p.id]||0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=(o.mx||{})[m.id]||0}
   $('pedForm').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -687,9 +697,12 @@ $('pedTable').addEventListener('change',e=>{const s=e.target.closest('[data-est]
 $('pedFil').addEventListener('change',render);
 $('fCancel').addEventListener('click',()=>setEdit(null));
 const fF=$('fFecha');fF.value=nextWork(TODAY);
+function fillEnvSel(keep){const sel=$('fFechaEnv'),cur=keep||sel.value;const ds=nextEnvDays(10);if(cur&&!ds.includes(cur)&&cur>TODAY)ds.unshift(cur);
+  sel.innerHTML=ds.length?ds.map(x=>{const t=prs(x);return `<option value="${x}"${x===cur?' selected':''}>${DLN[t.getDay()]} ${t.getDate()}/${t.getMonth()+1}</option>`}).join(''):'<option value="">No hay días de envío configurados</option>'}
 function syncForm(fill){
   const tipo=$('fTipo').value,ent=$('fEnt').value;
   $('lCli').hidden=tipo!=='com';$('lNom').hidden=tipo!=='par';$('lSave').hidden=tipo!=='par';$('lDir').hidden=ent!=='envio';
+  $('lFecha').hidden=ent==='envio';$('lFechaEnv').hidden=ent!=='envio';fillEnvSel();
   if(fill&&tipo==='com'){const c=C($('fCli').value);if(c){$('fDir').value=c.dir||'';$('fTel').value=c.tel||''}}
 }
 $('fCli').addEventListener('change',()=>syncForm(true));
@@ -703,10 +716,12 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   if(ent==='envio'&&!dir){msg.textContent='Falta la dirección de envío.';return}
   if(tipo==='par'&&!tel){msg.textContent='Dejá un teléfono de contacto.';return}
   if(!t){msg.textContent='Cargá al menos una bolsa o bandeja.';return}
-  if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
-  if(fF.value<=TODAY&&!editId){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
+  const fecha=ent==='envio'?$('fFechaEnv').value:fF.value;
+  if(!fecha){msg.textContent=ent==='envio'?'No hay días de envío configurados. Elegilos en Datos.':'Elegí una fecha de entrega.';return}
+  if(ent==='retira'&&isSun(fecha)){msg.textContent='Elegí un día de retiro que no sea domingo.';return}
+  if(fecha<=TODAY&&!editId){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
   const prev=editId?S.O.find(x=>x.id===editId):null;
-  const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q,mx};if(prev&&prev.estMan)o.estMan=prev.estMan;let saved=false;
+  const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fecha,q,mx};if(prev&&prev.estMan)o.estMan=prev.estMan;let saved=false;
   if(tipo==='com')o.cli=+$('fCli').value;
   else if($('fSave').checked){const id=Math.max(0,...S.C.map(c=>c.id))+1;S.C.push({id,n:nom,dir,tel,lat:null,lon:null});o.tipo='com';o.cli=id;saved=true}
   else o.nom=nom;
@@ -721,7 +736,8 @@ $('histSel').addEventListener('change',()=>drawHist&&drawHist());
 $('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
 $('p-rut').addEventListener('change',e=>{if(e.target.id==='kmReal'){const v=+e.target.value;if(v>0)S.kmReal[e.target.dataset.day]=v;else delete S.kmReal[e.target.dataset.day];save();drawRoute(e.target.dataset.day)}});
 $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
-  if(t.id==='cCap'&&v>0)S.cap=v;
+  if(t.dataset.envday){const k=+t.dataset.envday;S.envDays=t.checked?[...new Set([...S.envDays,k])].sort():S.envDays.filter(x=>x!==k);fillEnvSel()}
+  else if(t.id==='cCap'&&v>0)S.cap=v;
   else if(t.id==='cAnt'&&v>=1)S.ant=Math.round(v);
   else if(t.dataset.ins){const i=S.I.find(x=>x.id===t.dataset.ins);if(v>=0&&!(t.dataset.f==='pres'&&v<=0))i[t.dataset.f]=v}
   else if(t.dataset.penv)P(t.dataset.penv).env=t.value;
