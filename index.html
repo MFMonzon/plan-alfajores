@@ -171,7 +171,7 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .todaywrap .masa.emb{margin-top:10px;border-top:0;padding-top:0}
 @media(max-width:760px){.todaywrap .dbody{grid-template-columns:minmax(0,1fr)}.todaywrap .masa.emb{border-top:2px solid var(--line);padding-top:12px}}
 #pmpDays .day{opacity:.92}
-.ctrl{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--pan)}
+.ctrl{margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--pan)}
 .ctq{margin:0 0 10px;font-weight:700;font-size:16px}
 .ctq.okm{color:#2e7d32;margin:0 0 8px}
 .ctq.warn{color:var(--choc)}
@@ -578,7 +578,7 @@ function render(){
     const tot=Object.values(M.plan[d]||{}).reduce((a,b)=>a+b,0);
     return `<article class="day${isT?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${isT?'<span class="badge">Hoy</span>':''}</header><div class="dbody"><div class="prod">`+
       Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(li).join('')}</ul>${ps.some(p=>(M.plan[d]||{})[p.id]>0)?recHTML(ps.filter(p=>(M.plan[d]||{})[p.id]>0),d):''}</div>`).join('')+
-      (Object.keys(groups).length?`<footer>${nf(tot)} alfajores para producir${isT&&Object.keys(M.falta).length?' (sin lo que faltó)':''}</footer>`:'<p class="note">Sin producción este día.</p>')+(isT?ctrlHTML():'')+`</div>`+packHTML(d)+`</div></article>`};
+      (Object.keys(groups).length?`<footer>${nf(tot)} alfajores para producir${isT&&Object.keys(M.falta).length?' (sin lo que faltó)':''}</footer>`:'<p class="note">Sin producción este día.</p>')+`</div>`+packHTML(d)+`</div>`+(isT?ctrlHTML():'')+`</article>`};
   const rest=pdays.filter(d=>d!==TODAY);
   $('pmpToday').innerHTML=pdays.includes(TODAY)?card(TODAY):`<article class="day today"><header><h3>${(t=>DL[t.getDay()]+' '+t.getDate()+' de '+ML[t.getMonth()])(prs(TODAY))}</h3><span class="badge">Hoy</span></header><p class="note">Hoy no hay nada para producir ni envasar.</p></article>`;
   $('pmpDays').innerHTML=rest.map(card).join('')||'<p class="note">No hay nada más planificado.</p>';
