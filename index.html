@@ -437,7 +437,6 @@ function render(){
   $('chart').innerHTML=`<div class="capl" style="bottom:calc(${S.cap/mx*100}% * (250 - 26) / 250 + 26px)"><span>Capacidad ${nf(S.cap)}</span></div>`+M.days.map(d=>{const w=M.want[d]||0,l=M.load(d);
     return `<div class="col"><div class="bar"><div class="want" style="height:${w/mx*100}%"></div><div class="got" style="height:${l/mx*100}%"></div><div class="val" style="bottom:${Math.max(w,l)/mx*100}%">${nf(l)}</div></div><div class="dl">${lab(d)}</div></div>`}).join('');
   const peak=M.days.reduce((a,d)=>(M.want[d]||0)>(M.want[a]||0)?d:a,M.days[0]);
-  $('pmpTitle').textContent=!S.O.length?'No hay pedidos cargados':unmetQ?`Faltan ${nf(unmetQ)} alfajores de capacidad: hacen falta horas extra`:`Todo entra en capacidad con ${M.changes} lotes de masa en la semana`;
   $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')
     +(M.naiveChanges>M.changes?`<li class="ok">Agrupando por masa se arman ${M.changes} lotes de masa en lugar de ${M.naiveChanges}. ${M.moved.length} producciones se adelantan dentro de la ventana de ${S.ant} días.</li>`:'');
   $('pmpTable').innerHTML=`<thead><tr><th>Producto</th>${M.days.map(d=>`<th class="n">${lab(d)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
