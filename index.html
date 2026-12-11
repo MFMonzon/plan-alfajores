@@ -146,6 +146,13 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .masa li b{font-size:18px;min-width:2.6em;font-variant-numeric:tabular-nums}
 .masa .para{margin-left:auto;font-size:13px;color:var(--mut)}
 .day footer{margin-top:10px;font-size:14px;color:var(--mut)}
+details.rec{margin-top:6px}
+details.rec summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--choc);min-height:36px;display:inline-flex;align-items:center}
+:root[data-theme=dark] details.rec summary{color:#cfe0f5}
+.rb{background:var(--pan);border-radius:10px;padding:8px 12px;margin-top:6px}
+.rb b{display:block;font-size:13px;color:var(--mut);margin-bottom:2px}
+.rb span{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:2px 0;font-variant-numeric:tabular-nums}
+.rb em{font-style:normal}
 .masa.emb{margin-top:14px;padding-top:12px;border-top:2px solid var(--line)}
 .tag.emb{background:#5f6b7a}
 .para2{margin:8px 0 2px;font-size:13px;font-weight:700;color:var(--mut)}
@@ -465,6 +472,11 @@ function render(){
   const DL=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],ML=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const MASA={santafesina:'Masa santafesina',chocolate:'Masa de chocolate',maicena:'Masa de maicena'};
   const dshort=x=>{const t=prs(x);return DL[t.getDay()].toLowerCase()+' '+t.getDate()};
+  const PARTS=[['Masa',['har','alm','azu','man','hue','cac','mie','pol']],['Relleno',['ddl']],['Baño',['cob','imp','lim']],['Decoración',['coc']]];
+  const qty=(i,v)=>{const I=S.I.find(x=>x.id===i);if(!I)return '';if(I.u==='u')return `${nf(Math.ceil(v-1e-9))} ${i==='hue'?'huevos':i==='lim'?'limones':'u'}`;return v>=1000?`${nf(v/1000,2)} kg`:`${nf(Math.ceil(v))} g`};
+  const recHTML=(ps,d)=>{const tot={};for(const p of ps){const q=M.plan[d][p.id];for(const [i,g] of Object.entries(p.rec))if(i!=='fil'&&g>0)tot[i]=(tot[i]||0)+q*g}
+    const blocks=PARTS.map(([t,ids])=>{const rows=ids.filter(i=>tot[i]>0);return rows.length?`<div class="rb"><b>${t}</b>${rows.map(i=>`<span><em>${esc(S.I.find(x=>x.id===i).n)}</em>${qty(i,tot[i])}</span>`).join('')}</div>`:''}).join('');
+    return `<details class="rec"><summary>Ver cantidades</summary>${blocks}<p class="note" style="margin:6px 0 0">Para ${nf(ps.reduce((a,p)=>a+M.plan[d][p.id],0))} alfajores, con la merma incluida.</p></details>`};
   const pack={};for(const o of S.O.filter(inPlan)){const pd=prevWork(o.del)<TODAY?TODAY:prevWork(o.del);((pack[pd]=pack[pd]||{})[o.del]=pack[pd][o.del]||[]).push(o)}
   const envTxt=o=>[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>`${q} ${q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl} ${P(p).n.toLowerCase()}`),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>`${q} ${q==1?'bandeja mixta':'bandejas mixtas'} ${MXo(m).n.toLowerCase()}`)].join(', ');
   const packHTML=d=>{const g=pack[d];if(!g)return '';const use={};
@@ -476,7 +488,7 @@ function render(){
   $('pmpDays').innerHTML=pdays.map(d=>{const t=prs(d),dt=M.det[d]||{};
     const groups={};for(const p of S.P){const q=(M.plan[d]||{})[p.id];if(q>0)(groups[p.masa]=groups[p.masa]||[]).push(p)}
     return `<article class="day${d===TODAY?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${d===TODAY?'<span class="badge">Hoy</span>':''}</header>`+
-      Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(p=>`<li><b>${nf(M.plan[d][p.id])}</b> ${esc(p.n)}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`).join('')}</ul></div>`).join('')+
+      Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(p=>`<li><b>${nf(M.plan[d][p.id])}</b> ${esc(p.n)}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`).join('')}</ul>${recHTML(ps,d)}</div>`).join('')+
       (M.plan[d]?`<footer>${nf(Object.values(M.plan[d]).reduce((a,b)=>a+b,0))} alfajores para producir</footer>`:'<p class="note">Sin producción este día.</p>')+packHTML(d)+`</article>`}).join('')||'<p class="note">No hay nada para producir.</p>';
   $('pmpTable').innerHTML=`<thead><tr><th>Producto</th>${M.days.map(d=>`<th class="n">${lab(d)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
     S.P.map(p=>{const v=M.days.map(d=>(M.plan[d]||{})[p.id]||0);return `<tr><td>${esc(p.n)}</td>${v.map(x=>`<td class="n">${x||'·'}</td>`).join('')}<td class="n"><b>${nf(v.reduce((a,b)=>a+b,0))}</b></td></tr>`}).join('')+
