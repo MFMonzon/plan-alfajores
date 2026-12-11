@@ -6,6 +6,7 @@
 <title>Alfajores Amilcar · Plan de producción</title>
 <meta name="claude:search" content="Prototipo de planificación para Alfajores Amilcar, una fábrica de alfajores artesanales, con datos de ejemplo. Se cargan pedidos en bolsas y bandejas con cliente y fecha de entrega, se aplica una merma por roturas, y la página arma el plan maestro de producción con control de capacidad, calcula el MRP de insumos con avisos de compra y propone la ruta de reparto de cada día. Incluye estadísticas de los pedidos y un historial de ventas con promedio, desvío y estacionalidad. Pestañas con gráfico de carga diaria, tablas y un mapa esquemático de entregas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Rubik:ital,wght@0,400;0,500;0,700;0,800;1,800&display=swap" rel="stylesheet">
 <style>
 /* VOICE work tool, cálido pero ordenado
@@ -148,6 +149,8 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 <section class="panel" id="p-rut" hidden>
 <style>
 .gm.wa{background:#1f8a4c}
+.pin{width:28px;height:28px;border-radius:50%;background:#173e73;border:2px solid #fff;color:#fff;font:700 13px Rubik,sans-serif;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.pin.fab{border-radius:6px;background:#e01b2d}
 .gm{display:inline-flex;margin:2px 0;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--choc);color:#fff;text-decoration:none;font-weight:500}
 .costs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:4px 0 14px}
 .costs div{border-top:3px solid var(--ddl);padding-top:6px}
@@ -157,14 +160,14 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 <h2>Ruta de reparto y costo de distribución</h2>
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><label>Día de entrega <select id="rutDay"></select></label><span id="rutGo"></span></div>
 <div class="two" style="margin-top:16px">
-<div style="position:relative;min-height:380px;background:var(--pan);border-radius:12px"><svg id="map" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
+<div style="position:relative;min-height:380px;background:var(--pan);border-radius:12px"><div id="map" style="position:absolute;inset:0;border-radius:12px;z-index:0"></div></div>
 <div><ol id="rutList" style="padding-left:22px;margin:0"></ol></div>
 </div>
 <div id="rutCost" style="margin-top:22px"></div>
 <h3 style="margin-top:28px">Distribución de la semana</h3>
 <div class="scroll"><table id="rutWeek"></table></div>
 <p id="rutWeekNote" style="font-weight:500"></p>
-<p class="note">Ruta por vecino más cercano mejorada con 2-opt sobre coordenadas reales. La distancia se estima en línea recta por un factor de desvío por calles. Con el botón de Google Maps ves los km reales y los podés cargar. Las ubicaciones de los clientes y los costos son de ejemplo.</p>
+<p class="note">El orden de visita se calcula con vecino más cercano mejorado con 2-opt. El recorrido y los km por calle salen de OpenStreetMap; si no se pueden consultar, se estiman en línea recta por un factor de desvío. Con el botón de Google Maps ves los km reales y los podés cargar. Las ubicaciones de los clientes y los costos son de ejemplo.</p>
 </section>
 
 <section class="panel" id="p-est" hidden>
@@ -235,6 +238,7 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 
 </div></main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const DOW=['dom','lun','mar','mié','jue','vie','sáb'];
@@ -501,7 +505,10 @@ function renderStats(M,R){
 }
 const histRO=new ResizeObserver(()=>drawHist&&drawHist());histRO.observe($('histTot'));histRO.observe($('histProd'));
 
-let redraw=null;
+let redraw=null,LM=null,LG=null,curDay=null;const osrm={};
+const oKey=r=>r.seq.map(s=>s.lon.toFixed(5)+','+s.lat.toFixed(5)).join(';');
+function getOsrm(R){if(!R.seq.length)return;const k=oKey(R);if(k in osrm)return;osrm[k]=null;const f=S.fab.lon+','+S.fab.lat;
+  fetch(`https://router.project-osrm.org/route/v1/driving/${f};${k};${f}?overview=full&geometries=geojson`).then(r=>r.json()).then(j=>{if(j.routes&&j.routes[0]){osrm[k]={km:j.routes[0].distance/1000,geo:j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])};if(curDay)drawRoute(curDay)}else osrm[k]=false}).catch(()=>{osrm[k]=false})}
 const ars=v=>'$ '+nf(Math.round(v));
 const toXY=(lat,lon)=>({x:(lon-S.fab.lon)*111.32*Math.cos(S.fab.lat*Math.PI/180),y:(lat-S.fab.lat)*110.57});
 function routeDay(day){
@@ -510,13 +517,14 @@ function routeDay(day){
     if(o.ent==='retira'){ret.push(o);continue}
     const L=oLoc(o);if(!L){sin.push(o);continue}const k='c'+o.cli;
     (byKey[k]=byKey[k]||{key:k,n:oName(o),dir:o.dir,tel:o.tel,lat:+L.lat,lon:+L.lon,...toXY(+L.lat,+L.lon),e:0,u:0}).e+=envs(o);byKey[k].u+=units(o)}
-  const r=route(Object.values(byKey)),c=S.cost;
-  const kmEst=r.km/1.3*c.fac,km=+S.kmReal[day]||kmEst;
+  const r=route(Object.values(byKey)),c=S.cost,o=osrm[oKey(r)];
+  const kmEst=o?o.km:r.km/1.3*c.fac,km=+S.kmReal[day]||kmEst;r.src=S.kmReal[day]?'reales, cargados':o?'por calle (OpenStreetMap)':'estimados (recta × '+nf(c.fac,2)+')';r.geo=o?o.geo:null;
   const horas=km/c.vel+(r.seq.length+sin.length)*c.parada/60;
   const comb=km*c.cons/100*c.comb,mant=km*c.mant,mo=horas*c.hora,total=comb+mant+mo;
   const direct=r.seq.map(s=>Math.hypot(s.x,s.y)),dsum=direct.reduce((a,b)=>a+b,0)||1;
   r.seq.forEach((s,k)=>{s.dist=direct[k]*c.fac;s.cost=total*direct[k]/dsum});
   const uTot=r.seq.reduce((a,s)=>a+s.u,0);
+  getOsrm(r);
   return{...r,ret,sin,kmEst,km,horas,comb,mant,mo,total,uTot};
 }
 function gmaps(R){
@@ -527,7 +535,7 @@ function gmaps(R){
 function drawRoute(day){
   const svg=$('map');
   if(!day){$('rutList').innerHTML='<li>No hay envíos cargados.</li>';$('rutCost').innerHTML='';$('rutWeek').innerHTML='';return}
-  const R=routeDay(day),seq=R.seq;
+  curDay=day;const R=routeDay(day),seq=R.seq;
   $('rutList').innerHTML=(seq.length?`<li><b>Salida desde la fábrica</b> <span class="note">${esc(S.fab.dir)}</span></li>`+seq.map(s=>`<li>${esc(s.n)} <span class="note">${s.e} envases · ${esc(s.dir||'')} · ${esc(s.tel||'')}</span></li>`).join('')+`<li><b>Regreso a la fábrica</b></li>`:'<li>No hay envíos a comercios ese día.</li>')
     +(R.sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares</b> <span class="note">(se agregan al final del recorrido en Google Maps)</span><br>${R.sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'')
     +(R.ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${R.ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
@@ -539,7 +547,7 @@ function drawRoute(day){
   const wnum=String(S.wa||'').replace(/\D/g,'');
   $('rutGo').innerHTML=anyStop?`<a class="gm" href="${gmaps(R)}" target="_blank" rel="noopener">Ver ruta en Google Maps</a> <a class="gm wa" href="https://wa.me/${wnum}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar ruta por WhatsApp</a>`:'';
   $('rutCost').innerHTML=anyStop?`<div class="costs">
-    <div><b>${nf(R.km,1)} km</b><span>${S.kmReal[day]?'reales, cargados':'estimados (recta × '+nf(S.cost.fac,2)+')'}</span></div>
+    <div><b>${nf(R.km,1)} km</b><span>${R.src}</span></div>
     <div><b>${nf(R.horas,1)} h</b><span>de reparto con ${S.cost.parada} min por parada</span></div>
     <div><b>${ars(R.total)}</b><span>costo del recorrido</span></div>
     <div><b>${R.uTot?ars(R.total/R.uTot):'·'}</b><span>por alfajor entregado a comercios</span></div></div>
@@ -556,21 +564,18 @@ function drawRoute(day){
   $('rutWeek').innerHTML=W.length?`<thead><tr><th>Día</th><th class="n">Paradas</th><th class="n">Km</th><th class="n">Horas</th><th class="n">Costo</th></tr></thead><tbody>${W.map(([d,r])=>`<tr><td>${lab(d)}</td><td class="n">${r.seq.length+r.sin.length}</td><td class="n">${nf(r.km,1)}</td><td class="n">${nf(r.horas,1)}</td><td class="n">${ars(r.total)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td></td><td class="n"><b>${nf(tk,1)}</b></td><td></td><td class="n"><b>${ars(tc)}</b></td></tr></tbody>`:'';
   $('rutWeekNote').textContent=W.length&&tu?`La distribución de la semana cuesta ${ars(tc)}, unos ${ars(tc/tu)} por alfajor entregado a comercios.`:'';
   redraw=()=>{
-    const Wd=svg.clientWidth,H=svg.clientHeight;if(!Wd)return;
-    const cl=S.C.map(c=>({...c,...toXY(c.lat,c.lon)}));
-    const all=[{x:0,y:0},...cl];const xs=all.map(p=>p.x),ys=all.map(p=>p.y);
-    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-    const m=40,sc=Math.min((Wd-2*m)/((x1-x0)||1),(H-2*m)/((y1-y0)||1));
-    const ox=(Wd-sc*(x1-x0))/2,oy=(H-sc*(y1-y0))/2;
-    const X=x=>ox+(x-x0)*sc,Y=y=>H-(oy+(y-y0)*sc);
-    const path=[{x:0,y:0},...seq,{x:0,y:0}].map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join('');
-    const km1=sc;
-    svg.innerHTML=`<style>#map text{font:13px Rubik,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--pan);stroke-width:4px}</style>`+
-      (seq.length?`<path d="${path}" fill="none" stroke="var(--ddl)" stroke-width="3" stroke-linejoin="round"/>`:'')+
-      cl.filter(c=>!seq.some(s=>s.key==='c'+c.id)).map(c=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="5" fill="var(--mut)" opacity=".5"/>`).join('')+
-      seq.map((c,k)=>`<circle cx="${X(c.x)}" cy="${Y(c.y)}" r="13" fill="var(--choc)" stroke="var(--ddl)" stroke-width="2"/><text x="${X(c.x)}" y="${Y(c.y)+4}" text-anchor="middle" style="fill:#fff;stroke:none;font-weight:700">${k+1}</text>${Wd>480?`<text x="${X(c.x)+17}" y="${Y(c.y)+4}">${esc(c.n)}</text>`:''}`).join('')+
-      `<rect x="${X(0)-11}" y="${Y(0)-11}" width="22" height="22" rx="4" fill="var(--alert)"/><text x="${X(0)+16}" y="${Y(0)+4}" style="font-weight:700">Fábrica</text>`+
-      `<line x1="16" x2="${16+km1}" y1="${H-16}" y2="${H-16}" stroke="var(--ink)" stroke-width="2"/><text x="${20+km1}" y="${H-12}">1 km</text>`;
+    const el=$('map');if(!el.clientWidth)return;
+    if(!window.L){el.innerHTML='<p class="note" style="padding:16px">No se pudo cargar el mapa.</p>';return}
+    if(!LM){LM=L.map(el,{scrollWheelZoom:false});L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap &copy; CARTO',maxZoom:19}).addTo(LM);L.control.scale({imperial:false}).addTo(LM);LG=L.layerGroup().addTo(LM)}
+    LM.invalidateSize();LG.clearLayers();
+    const pin=(t,cls)=>L.divIcon({className:'',html:`<div class="pin ${cls||''}">${t}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
+    const F=[S.fab.lat,S.fab.lon],b=[F];
+    for(const c of S.C)if(!seq.some(s=>s.key==='c'+c.id)){L.circleMarker([c.lat,c.lon],{radius:5,color:'#7a8ca3',weight:1,fillOpacity:.6}).bindTooltip(c.n).addTo(LG);b.push([c.lat,c.lon])}
+    const line=R.geo||[F,...seq.map(s=>[s.lat,s.lon]),F];
+    if(seq.length)L.polyline(line,{color:'#2f6db5',weight:5,opacity:.85}).addTo(LG);
+    seq.forEach((s,k)=>{L.marker([s.lat,s.lon],{icon:pin(k+1)}).bindTooltip(`${k+1}. ${s.n}`,{direction:'top',offset:[0,-12]}).addTo(LG);b.push([s.lat,s.lon])});
+    L.marker(F,{icon:pin('F','fab'),zIndexOffset:1000}).bindTooltip('Fábrica · '+S.fab.dir,{direction:'top',offset:[0,-12]}).addTo(LG);
+    LM.fitBounds(b,{padding:[30,30]});
   };
   redraw();
 }
