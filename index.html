@@ -175,6 +175,8 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .ctq{margin:0 0 10px;font-weight:700;font-size:16px}
 .ctq.okm{color:#2e7d32;margin:0 0 8px}
 .ctq.warn{color:var(--choc)}
+.falerts{list-style:none;margin:0 0 12px;padding:0}
+.falerts li{background:#fff;border-left:4px solid #c62828;border-radius:8px;padding:10px 12px;margin-bottom:6px;font-size:14px;line-height:1.45}
 .cbtn{display:flex;gap:8px;flex-wrap:wrap}
 .cbtn .pri{background:var(--choc);color:#fff;border-color:var(--choc);font-weight:700}
 .fl{list-style:none;margin:0 0 12px;padding:0}
@@ -537,8 +539,7 @@ function render(){
   $('chart').innerHTML=`<div class="capl" style="bottom:calc(${S.cap/mx*100}% * (250 - 26) / 250 + 26px)"><span>Capacidad ${nf(S.cap)}</span></div>`+M.days.map(d=>{const w=M.want[d]||0,l=M.load(d);
     return `<div class="col"><div class="bar"><div class="want" style="height:${w/mx*100}%"></div><div class="got" style="height:${l/mx*100}%"></div><div class="val" style="bottom:${Math.max(w,l)/mx*100}%">${nf(l)}</div></div><div class="dl">${lab(d)}</div></div>`}).join('');
   const peak=M.days.reduce((a,d)=>(M.want[d]||0)>(M.want[a]||0)?d:a,M.days[0]);
-  $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')+
-    M.resched.filter(r=>r.late).map(r=>`<li><b>${nf(r.q)} ${esc(P(r.p).n)}</b> que faltaron hoy ${r.to===r.del?`se hacen el mismo día de la entrega (${lab(r.del)}). Avisale al cliente que puede llegar más tarde.`:`recién se pueden hacer el ${lab(r.to)} y la entrega del ${lab(r.del)} queda atrasada. Avisale al cliente o sumá horas extra.`}</li>`).join('')
+  $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')
     ;
   const DL=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],ML=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const MASA={santafesina:'Masa santafesina',chocolate:'Masa de chocolate',maicena:'Masa de maicena'};
@@ -562,7 +563,7 @@ function render(){
     if(faltaOpen){h+=`<p class="ctq">Marcá lo que no se hizo</p><ul class="fl">${ps.map(p=>{const tot=((M.plan[TODAY]||{})[p.id]||0)+(M.falta[p.id]||0),f=M.falta[p.id]||0;
         return `<li><label><input type="checkbox" data-fp="${p.id}"${f?' checked':''}> ${esc(p.n)}</label><span class="fq"${f?'':' hidden'}>faltaron <input type="number" data-fq="${p.id}" min="1" max="${tot}" value="${f||tot}"> de ${nf(tot)}</span></li>`}).join('')}</ul>
         <div class="cbtn"><button class="pri" data-fsave>Reacomodar el plan</button><button data-fcancel>Cancelar</button></div>`}
-    else if(hasF)h+=`<p class="ctq warn">Faltó parte de la producción y el plan ya se reacomodó.</p><div class="cbtn"><button data-fopen>Corregir</button><button data-fundo>Al final se hizo todo</button></div>`;
+    else if(hasF)h+=`<p class="ctq warn">Faltó parte de la producción y el plan ya se reacomodó.</p>${M.resched.some(r=>r.late)?`<ul class="falerts">${M.resched.filter(r=>r.late).map(r=>`<li><b>${nf(r.q)} ${esc(P(r.p).n)}</b> que faltaron hoy ${r.to===r.del?`se hacen el mismo día de la entrega (${lab(r.del)}). Avisale al cliente que puede llegar más tarde.`:`recién se pueden hacer el ${lab(r.to)} y la entrega del ${lab(r.del)} queda atrasada. Avisale al cliente o sumá horas extra.`}</li>`).join('')}</ul>`:''}<div class="cbtn"><button data-fopen>Corregir</button><button data-fundo>Al final se hizo todo</button></div>`;
     else if(S.ok[TODAY])h+=`<p class="ctq okm">✓ Producción de hoy cumplida</p><div class="cbtn"><button data-fopen>Faltó algo</button></div>`;
     else h+=`<p class="ctq">¿Se cumplió la producción de hoy?</p><div class="cbtn"><button class="pri" data-fok>Sí, todo</button><button data-fopen>Faltó algo</button></div><p class="note" style="margin:6px 0 0">Si no marcás nada, se toma como hecha.</p>`;
     return h+'</div>'};
