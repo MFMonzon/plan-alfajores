@@ -147,7 +147,8 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 
 <section class="panel" id="p-rut" hidden>
 <style>
-.gm{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--choc);color:#fff;text-decoration:none;font-weight:500}
+.gm.wa{background:#1f8a4c}
+.gm{display:inline-flex;margin:2px 0;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--choc);color:#fff;text-decoration:none;font-weight:500}
 .costs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:4px 0 14px}
 .costs div{border-top:3px solid var(--ddl);padding-top:6px}
 .costs b{display:block;font-size:24px;line-height:1.2;white-space:nowrap}
@@ -211,9 +212,11 @@ h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0
 <p class="note">Los envases no van acá, se calculan por bolsa o bandeja pedida.</p>
 <div class="scroll"><table id="recTable"></table></div>
 <h3 style="margin-top:28px">Fábrica y costos de distribución</h3>
+<p class="note">El WhatsApp va con código de país y de área, sin 0 ni 15 (por ejemplo 549342…). Se guarda solo en este navegador. Si queda vacío, WhatsApp te deja elegir el contacto.</p>
 <p class="note">Las coordenadas se copian de Google Maps: clic derecho sobre el lugar y clic en los números que aparecen arriba del menú.</p>
 <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:end">
 <label>Dirección de la fábrica<br><input id="fabDir" style="width:16em"></label>
+<label>WhatsApp del dueño<br><input id="waNum" type="tel" inputmode="numeric" placeholder="5493425551234" style="width:12em" autocomplete="off"></label>
 <label>Latitud<br><input type="number" step="any" id="fabLat" style="width:8em"></label>
 <label>Longitud<br><input type="number" step="any" id="fabLon" style="width:8em"></label>
 </div>
@@ -300,7 +303,7 @@ function seed(){
   const ord=O.map((o,i)=>{const c=C.find(x=>x.id===o[0]);return{id:i+1,tipo:'com',cli:o[0],ent:'envio',dir:c.dir,tel:c.tel,del:days[o[1]],q:o[2]}});
   ord.push({id:ord.length+1,tipo:'par',nom:'Laura Gómez',ent:'retira',dir:'',tel:'342 555-0190',del:days[1],q:{sfc:2}});
   ord.push({id:ord.length+1,tipo:'par',nom:'Martín Ríos',ent:'envio',dir:'Belgrano 2300',tel:'342 555-0191',del:days[3],q:{chg:2,mzg:1}});
-  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1,fab:{dir:'J. J. Paso 4750, Santo Tomé',lat:-31.6680,lon:-60.7640},cost:{fac:1.3,cons:10,comb:1500,mant:80,vel:30,hora:4000,parada:10},kmReal:{}};
+  return {P,I,C,O:ord,cap:420,ant:3,nid:ord.length+1,fab:{dir:'J. J. Paso 4750, Santo Tomé',lat:-31.6680,lon:-60.7640},cost:{fac:1.3,cons:10,comb:1500,mant:80,vel:30,hora:4000,parada:10},kmReal:{},wa:''};
 }
 const KEY='alf-pmp-v6';
 let S;
@@ -441,6 +444,7 @@ function render(){
   const RI=S.I.filter(i=>!i.pk);
   $('recTable').innerHTML=`<thead><tr><th>Insumo</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}</tr></thead><tbody>`+
     RI.map(i=>`<tr><td>${esc(i.n)} <span class="note">(${i.u==='kg'?'g':'u'})</span></td>${S.P.map(p=>`<td><input type="number" min="0" step="any" data-rp="${p.id}" data-ri="${i.id}" value="${p.rec[i.id]||0}" style="width:5.5em"></td>`).join('')}</tr>`).join('')+'</tbody>';
+  $('waNum').value=S.wa||'';
   $('fabLat').value=S.fab.lat;$('fabLon').value=S.fab.lon;$('fabDir').value=S.fab.dir;
   for(const [k,v] of Object.entries(S.cost)){const el=$('k-'+k);if(el)el.value=v}
   $('cliTable').innerHTML=`<thead><tr><th>Comercio</th><th>Dirección</th><th>Teléfono</th><th>Latitud</th><th>Longitud</th></tr></thead><tbody>`+
@@ -528,7 +532,12 @@ function drawRoute(day){
     +(R.sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares</b> <span class="note">(se agregan al final del recorrido en Google Maps)</span><br>${R.sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'')
     +(R.ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${R.ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
   const anyStop=seq.length||R.sin.length;
-  $('rutGo').innerHTML=anyStop?`<a class="gm" href="${gmaps(R)}" target="_blank" rel="noopener">Ver ruta en Google Maps</a>`:'';
+  const msg=[`*Alfajores Amilcar · Ruta de reparto ${lab(day)}*`,'',...seq.map((s,k)=>`${k+1}. ${s.n} · ${s.dir||''} · ${s.e} envases${s.tel?' · '+s.tel:''}`),
+    ...(R.sin.length?['','Particulares:',...R.sin.map(o=>`- ${oName(o)} · ${o.dir||''} · ${envs(o)} envases${o.tel?' · '+o.tel:''}`)]:[]),
+    ...(R.ret.length?['','Retiran en fábrica:',...R.ret.map(o=>`- ${oName(o)} · ${envs(o)} envases`)]:[]),
+    '',`Aprox. ${nf(R.km,1)} km y ${nf(R.horas,1)} h`,'',`Ver la ruta en Google Maps: ${gmaps(R)}`].join('\n');
+  const wnum=String(S.wa||'').replace(/\D/g,'');
+  $('rutGo').innerHTML=anyStop?`<a class="gm" href="${gmaps(R)}" target="_blank" rel="noopener">Ver ruta en Google Maps</a> <a class="gm wa" href="https://wa.me/${wnum}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Enviar ruta por WhatsApp</a>`:'';
   $('rutCost').innerHTML=anyStop?`<div class="costs">
     <div><b>${nf(R.km,1)} km</b><span>${S.kmReal[day]?'reales, cargados':'estimados (recta × '+nf(S.cost.fac,2)+')'}</span></div>
     <div><b>${nf(R.horas,1)} h</b><span>de reparto con ${S.cost.parada} min por parada</span></div>
@@ -610,6 +619,7 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.dataset.rp&&v>=0)P(t.dataset.rp).rec[t.dataset.ri]=v;
   else if(t.id==='fabLat'||t.id==='fabLon'){if(isFinite(v)&&t.value!=='')S.fab[t.id==='fabLat'?'lat':'lon']=v}
   else if(t.id==='fabDir')S.fab.dir=t.value;
+  else if(t.id==='waNum')S.wa=t.value.replace(/[^\d]/g,'');
   else if(t.dataset.k){if(v>=0)S.cost[t.dataset.k]=v}
   else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:v}
   save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
