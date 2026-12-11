@@ -133,13 +133,31 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 </section>
 
 <section class="panel" id="p-pmp" hidden>
+<style>
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px;margin-top:14px}
+.day{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--bg)}
+.day.today{border-color:var(--choc);box-shadow:0 0 0 2px var(--choc) inset}
+.day header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.day h3{margin:0;font-size:19px}
+.badge{background:var(--choc);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px}
+.masa{margin-top:10px}
+.masa ul{list-style:none;margin:6px 0 0;padding:0}
+.masa li{padding:5px 0;border-bottom:1px dashed var(--line);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.masa li b{font-size:18px;min-width:2.6em;font-variant-numeric:tabular-nums}
+.masa .para{margin-left:auto;font-size:13px;color:var(--mut)}
+.day footer{margin-top:10px;font-size:14px;color:var(--mut)}
+details.det{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+</style>
 <h2 id="pmpTitle">Plan de producción</h2>
+<ul class="alerts" id="pmpAlerts"></ul>
+<div class="days" id="pmpDays"></div>
+<details class="det"><summary>Ver detalle (gráfico de carga y tabla completa)</summary>
 <div class="chart" id="chart"></div>
 <div class="legend"><span><i style="border:2px dashed var(--mut)"></i>Carga si todo se hiciera el día anterior a la entrega</span><span><i style="background:var(--ddl)"></i>Plan ajustado</span><span><i style="background:var(--alert);height:3px"></i>Capacidad diaria</span></div>
-<ul class="alerts" id="pmpAlerts"></ul>
-<h3>Qué producir cada día (alfajores)</h3>
 <p class="note" id="pmpMerma"></p>
 <div class="scroll"><table id="pmpTable"></table></div>
+</details>
 </section>
 
 <section class="panel" id="p-mrp" hidden>
@@ -362,7 +380,7 @@ function pmp(){
   }
   const lots=Object.entries(agg).map(([k,dm])=>{const [p,del]=k.split('|');const m=P(p).m/100;return{p,del,dm,q:Math.ceil(dm/(1-m)-1e-9)}})
     .sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:P(b.p).eq-P(a.p).eq);
-  const free={},plan={},want={},unmet=[],moved=[],fam={},naive={},lotDays={};
+  const free={},plan={},want={},unmet=[],moved=[],fam={},naive={},lotDays={},det={};
   const fr=d=>free[d]??(free[d]=S.cap);
   let demand=0,prod=0;
   for(const l of lots){
@@ -382,7 +400,7 @@ function pmp(){
     for(const d of cands){
       if(rem<=0)break;
       const take=Math.min(rem,Math.floor(fr(d)/eq+1e-9));
-      if(take>0){(plan[d]=plan[d]||{})[l.p]=(plan[d][l.p]||0)+take;free[d]-=take*eq;rem-=take;(fam[d]=fam[d]||new Set()).add(f);(lotDays[l.p+'|'+l.del]=lotDays[l.p+'|'+l.del]||new Set()).add(d);if(d!==pref)moved.push({p:l.p,q:take,from:pref,to:d,del:l.del})}
+      if(take>0){(plan[d]=plan[d]||{})[l.p]=(plan[d][l.p]||0)+take;free[d]-=take*eq;rem-=take;(fam[d]=fam[d]||new Set()).add(f);(lotDays[l.p+'|'+l.del]=lotDays[l.p+'|'+l.del]||new Set()).add(d);((det[d]=det[d]||{})[l.p]=det[d][l.p]||{})[l.del]=(det[d][l.p][l.del]||0)+take;if(d!==pref)moved.push({p:l.p,q:take,from:pref,to:d,del:l.del})}
     }
     if(rem>0)unmet.push({p:l.p,q:rem,del:l.del});
   }
@@ -390,7 +408,7 @@ function pmp(){
   const all=[...Object.keys(plan),...Object.keys(want),...Object.keys(pkg)].sort();
   const days=[];if(all.length){let d=all[0]<TODAY?TODAY:all[0];if(isSun(d))d=nextWork(d);while(d<=all[all.length-1]){days.push(d);d=nextWork(d)}}
   const load=d=>Object.entries(plan[d]||{}).reduce((s,[p,q])=>s+q*P(p).eq,0);
-  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges,lotDays};
+  return{plan,want,pkg,days,unmet,moved,load,demand,prod,fam,changes,naiveChanges,lotDays,det};
 }
 
 function mrp(M){
@@ -438,7 +456,15 @@ function render(){
     return `<div class="col"><div class="bar"><div class="want" style="height:${w/mx*100}%"></div><div class="got" style="height:${l/mx*100}%"></div><div class="val" style="bottom:${Math.max(w,l)/mx*100}%">${nf(l)}</div></div><div class="dl">${lab(d)}</div></div>`}).join('');
   const peak=M.days.reduce((a,d)=>(M.want[d]||0)>(M.want[a]||0)?d:a,M.days[0]);
   $('pmpAlerts').innerHTML=M.unmet.map(u=>`<li><b>${nf(u.q)} ${esc(P(u.p).n)}</b> para entregar el ${lab(u.del)} no entran ni adelantando ${S.ant} día${S.ant>1?'s':''}. Opciones: horas extra, renegociar la entrega o subir la capacidad.</li>`).join('')
-    +(M.naiveChanges>M.changes?`<li class="ok">Agrupando por masa se arman ${M.changes} lotes de masa en lugar de ${M.naiveChanges}. ${M.moved.length} producciones se adelantan dentro de la ventana de ${S.ant} días.</li>`:'');
+    ;
+  const DL=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],ML=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const MASA={santafesina:'Masa santafesina',chocolate:'Masa de chocolate',maicena:'Masa de maicena'};
+  const dshort=x=>{const t=prs(x);return DL[t.getDay()].toLowerCase()+' '+t.getDate()};
+  $('pmpDays').innerHTML=M.days.filter(d=>M.plan[d]&&Object.values(M.plan[d]).some(q=>q>0)).map(d=>{const t=prs(d),dt=M.det[d]||{};
+    const groups={};for(const p of S.P){const q=(M.plan[d]||{})[p.id];if(q>0)(groups[p.masa]=groups[p.masa]||[]).push(p)}
+    return `<article class="day${d===TODAY?' today':''}"><header><h3>${DL[t.getDay()]} ${t.getDate()} de ${ML[t.getMonth()]}</h3>${d===TODAY?'<span class="badge">Hoy</span>':''}</header>`+
+      Object.entries(groups).map(([m,ps])=>`<div class="masa"><span class="tag ${m}">${MASA[m]||m}</span><ul>${ps.map(p=>`<li><b>${nf(M.plan[d][p.id])}</b> ${esc(p.n)}<span class="para">para ${Object.keys(dt[p.id]||{}).sort().map(dshort).join(' y ')}</span></li>`).join('')}</ul></div>`).join('')+
+      `<footer>${nf(Object.values(M.plan[d]).reduce((a,b)=>a+b,0))} alfajores en total</footer></article>`}).join('')||'<p class="note">No hay nada para producir.</p>';
   $('pmpTable').innerHTML=`<thead><tr><th>Producto</th>${M.days.map(d=>`<th class="n">${lab(d)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
     S.P.map(p=>{const v=M.days.map(d=>(M.plan[d]||{})[p.id]||0);return `<tr><td>${esc(p.n)}</td>${v.map(x=>`<td class="n">${x||'·'}</td>`).join('')}<td class="n"><b>${nf(v.reduce((a,b)=>a+b,0))}</b></td></tr>`}).join('')+
     `<tr><td><b>Masas del día</b></td>${M.days.map(d=>`<td class="n" style="white-space:normal">${[...(M.fam[d]||[])].map(f=>`<span class="tag ${f}">${f}</span>`).join(' ')||'·'}</td>`).join('')}<td></td></tr>`+
