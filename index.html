@@ -107,9 +107,10 @@ h3{font-weight:700;letter-spacing:-.01em}
 <form id="pedForm" style="background:var(--pan);padding:18px;border-radius:12px;display:grid;gap:12px;margin-bottom:28px">
 <h3 style="margin:0">Nuevo pedido</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px">
-<label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Comercio habitual</option><option value="par">Particular</option></select></label>
-<label id="lCli">Comercio<br><select id="fCli" style="width:100%"></select></label>
+<label>Tipo de cliente<br><select id="fTipo" style="width:100%"><option value="com">Cliente habitual</option><option value="par">Cliente nuevo</option></select></label>
+<label id="lCli">Cliente<br><select id="fCli" style="width:100%"></select></label>
 <label id="lNom" hidden>Nombre<br><input id="fNom" style="width:100%" autocomplete="off"></label>
+<label id="lSave" hidden style="display:flex;align-items:center;gap:10px;align-self:end;min-height:44px;cursor:pointer"><input type="checkbox" id="fSave" style="width:20px;height:20px;min-height:0;accent-color:var(--choc)"> Guardar como cliente habitual</label>
 <label>Fecha de entrega<br><input type="date" id="fFecha" style="width:100%" required></label>
 <label>Entrega<br><select id="fEnt" style="width:100%"><option value="envio">Envío</option><option value="retira">Retira en fábrica</option></select></label>
 <label id="lDir">Dirección de envío<br><input id="fDir" style="width:100%" autocomplete="off"></label>
@@ -234,7 +235,7 @@ h3{font-weight:700;letter-spacing:-.01em}
 <label>Repartidor ($/h)<br><input type="number" step="100" min="0" id="k-hora" data-k="hora" style="width:7em"></label>
 <label>Tiempo por parada (min)<br><input type="number" step="1" min="0" id="k-parada" data-k="parada" style="width:7em"></label>
 </div>
-<h3 style="margin-top:28px">Clientes</h3>
+<h3 style="margin-top:28px">Clientes habituales</h3>
 <div class="scroll"><table id="cliTable"></table></div>
 </section>
 
@@ -319,7 +320,8 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
 const size=p=>ENV[p.env].size;
 const oName=o=>o.tipo==='par'?(o.nom||'Particular'):(C(o.cli)?C(o.cli).n:'?');
-const oLoc=o=>o.tipo==='par'?null:C(o.cli);
+const hasLoc=c=>c&&c.lat!=null&&c.lon!=null&&c.lat!==''&&c.lon!=='';
+const oLoc=o=>o.tipo==='par'?null:(hasLoc(C(o.cli))?C(o.cli):null);
 const envs=o=>Object.values(o.q).reduce((a,b)=>a+(+b||0),0);
 const units=o=>Object.entries(o.q).reduce((a,[p,q])=>a+(+q||0)*(P(p)?size(P(p)):0),0);
 
@@ -422,7 +424,7 @@ function render(){
   const sorted=S.O.slice().sort((a,b)=>a.del<b.del?-1:a.del>b.del?1:0);
   $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th></th></tr></thead><tbody>`+
     (sorted.map(o=>{const det=Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()).join(', ');
-      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">particular</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="6">No hay pedidos. Cargá uno con el formulario.</td></tr>')+'</tbody>';
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="6">No hay pedidos. Cargá uno con el formulario.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
 
@@ -453,8 +455,8 @@ function render(){
   $('waNum').value=S.wa||'';
   $('fabLat').value=S.fab.lat;$('fabLon').value=S.fab.lon;$('fabDir').value=S.fab.dir;
   for(const [k,v] of Object.entries(S.cost)){const el=$('k-'+k);if(el)el.value=v}
-  $('cliTable').innerHTML=`<thead><tr><th>Comercio</th><th>Dirección</th><th>Teléfono</th><th>Latitud</th><th>Longitud</th></tr></thead><tbody>`+
-    S.C.map(c=>`<tr><td><input data-cli="${c.id}" data-f="n" value="${esc(c.n)}" style="width:14em"></td><td><input data-cli="${c.id}" data-f="dir" value="${esc(c.dir||'')}" style="width:12em"></td><td><input data-cli="${c.id}" data-f="tel" value="${esc(c.tel||'')}" style="width:9em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lat" value="${c.lat}" style="width:8em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lon" value="${c.lon}" style="width:8em"></td></tr>`).join('')+'</tbody>';
+  $('cliTable').innerHTML=`<thead><tr><th>Cliente</th><th>Dirección</th><th>Teléfono</th><th>Latitud</th><th>Longitud</th></tr></thead><tbody>`+
+    S.C.map(c=>`<tr><td><input data-cli="${c.id}" data-f="n" value="${esc(c.n)}" style="width:14em"></td><td><input data-cli="${c.id}" data-f="dir" value="${esc(c.dir||'')}" style="width:12em"></td><td><input data-cli="${c.id}" data-f="tel" value="${esc(c.tel||'')}" style="width:9em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lat" value="${c.lat??''}" placeholder="sin cargar" style="width:8em"></td><td><input type="number" step="any" data-cli="${c.id}" data-f="lon" value="${c.lon??''}" placeholder="sin cargar" style="width:8em"></td></tr>`).join('')+'</tbody>';
 }
 
 
@@ -480,7 +482,7 @@ function renderStats(M,R){
   $('stCli').innerHTML=hbars(Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,8));
   const tot=mix.com+mix.par||1;
   const sp=(a,b,la,lb,ca,cb)=>`<div class="split"><i style="width:${a/tot*100}%;background:${ca}"></i><i style="width:${b/tot*100}%;background:${cb}"></i></div><div class="legend" style="margin:0 0 16px"><span><i style="background:${ca}"></i>${la} ${nf(a)} (${Math.round(a/tot*100)}%)</span><span><i style="background:${cb}"></i>${lb} ${nf(b)} (${Math.round(b/tot*100)}%)</span></div>`;
-  $('stMix').innerHTML=sp(mix.com,mix.par,'Comercios','Particulares','var(--ddl)','var(--alert)')+sp(mix.envio,mix.retira,'Envío','Retira en fábrica','var(--choc)','#8fb6e6');
+  $('stMix').innerHTML=sp(mix.com,mix.par,'Clientes habituales','Clientes ocasionales','var(--ddl)','var(--alert)')+sp(mix.envio,mix.retira,'Envío','Retira en fábrica','var(--choc)','#8fb6e6');
   $('stIns').innerHTML=hbars(S.I.filter(i=>i.u==='kg').map(i=>[i.n,R[i.id].reduce((a,r)=>a+r.g,0)]).sort((a,b)=>b[1]-a[1]).slice(0,7),' kg');
   if(pr[0]&&pr[0][1])$('estTitle').textContent=`${pr[0][0]} es el ${Math.round(pr[0][1]/(pr.reduce((a,r)=>a+r[1],0)||1)*100)} % de los alfajores pedidos esta semana`;
   const hs=$('histSel'),hv=hs.value||'sfc';hs.innerHTML=S.P.map(p=>`<option value="${p.id}"${p.id===hv?' selected':''}>${esc(p.n)}</option>`).join('');
@@ -509,7 +511,7 @@ const histRO=new ResizeObserver(()=>drawHist&&drawHist());histRO.observe($('hist
 
 let redraw=null,LM=null,LG=null,curDay=null;const osrm={};
 const oKey=r=>r.seq.map(s=>s.lon.toFixed(5)+','+s.lat.toFixed(5)).join(';');
-function getOsrm(R){if(!R.seq.length)return;const k=oKey(R);if(k in osrm)return;osrm[k]=null;const f=S.fab.lon+','+S.fab.lat;
+function getOsrm(R){if(!R.seq.length||typeof fetch!=='function')return;const k=oKey(R);if(k in osrm)return;osrm[k]=null;const f=S.fab.lon+','+S.fab.lat;
   fetch(`https://router.project-osrm.org/route/v1/driving/${f};${k};${f}?overview=full&geometries=geojson`).then(r=>r.json()).then(j=>{if(j.routes&&j.routes[0]){osrm[k]={km:j.routes[0].distance/1000,geo:j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]])};if(curDay)drawRoute(curDay)}else osrm[k]=false}).catch(()=>{osrm[k]=false})}
 const ars=v=>'$ '+nf(Math.round(v));
 const toXY=(lat,lon)=>({x:(lon-S.fab.lon)*111.32*Math.cos(S.fab.lat*Math.PI/180),y:(lat-S.fab.lat)*110.57});
@@ -539,7 +541,7 @@ function drawRoute(day){
   if(!day){$('rutList').innerHTML='<li>No hay envíos cargados.</li>';$('rutCost').innerHTML='';$('rutWeek').innerHTML='';return}
   curDay=day;const R=routeDay(day),seq=R.seq;
   $('rutList').innerHTML=(seq.length?`<li><b>Salida desde la fábrica</b> <span class="note">${esc(S.fab.dir)}</span></li>`+seq.map(s=>`<li>${esc(s.n)} <span class="note">${s.e} envases · ${esc(s.dir||'')} · ${esc(s.tel||'')}</span></li>`).join('')+`<li><b>Regreso a la fábrica</b></li>`:'<li>No hay envíos a comercios ese día.</li>')
-    +(R.sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos a particulares</b> <span class="note">(se agregan al final del recorrido en Google Maps)</span><br>${R.sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'')
+    +(R.sin.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Envíos sin ubicación en el mapa</b> <span class="note">(se agregan al final del recorrido en Google Maps)</span><br>${R.sin.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.dir||'')} · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'')
     +(R.ret.length?`<li style="list-style:none;margin:14px 0 0 -22px"><b>Retiran en fábrica</b><br>${R.ret.map(o=>`${esc(oName(o))} <span class="note">${envs(o)} envases · ${esc(o.tel||'')}</span>`).join('<br>')}</li>`:'');
   const anyStop=seq.length||R.sin.length;
   const msg=[`*Alfajores Amilcar · Ruta de reparto ${lab(day)}*`,'',...seq.map((s,k)=>`${k+1}. ${s.n} · ${s.dir||''} · ${s.e} envases${s.tel?' · '+s.tel:''}`),
@@ -572,7 +574,7 @@ function drawRoute(day){
     LM.invalidateSize();LG.clearLayers();
     const pin=(t,cls)=>L.divIcon({className:'',html:`<div class="pin ${cls||''}">${t}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
     const F=[S.fab.lat,S.fab.lon],b=[F];
-    for(const c of S.C)if(!seq.some(s=>s.key==='c'+c.id)){L.circleMarker([c.lat,c.lon],{radius:5,color:'#7a8ca3',weight:1,fillOpacity:.6}).bindTooltip(c.n).addTo(LG);b.push([c.lat,c.lon])}
+    for(const c of S.C.filter(hasLoc))if(!seq.some(s=>s.key==='c'+c.id)){L.circleMarker([c.lat,c.lon],{radius:5,color:'#7a8ca3',weight:1,fillOpacity:.6}).bindTooltip(c.n).addTo(LG);b.push([c.lat,c.lon])}
     const line=R.geo||[F,...seq.map(s=>[s.lat,s.lon]),F];
     if(seq.length)L.polyline(line,{color:'#2f6db5',weight:5,opacity:.85}).addTo(LG);
     seq.forEach((s,k)=>{L.marker([s.lat,s.lon],{icon:pin(k+1)}).bindTooltip(`${k+1}. ${s.n}`,{direction:'top',offset:[0,-12]}).addTo(LG);b.push([s.lat,s.lon])});
@@ -591,7 +593,7 @@ $('pedTable').addEventListener('click',e=>{const b=e.target.closest('[data-del]'
 const fF=$('fFecha');fF.value=nextWork(TODAY);
 function syncForm(fill){
   const tipo=$('fTipo').value,ent=$('fEnt').value;
-  $('lCli').hidden=tipo!=='com';$('lNom').hidden=tipo!=='par';$('lDir').hidden=ent!=='envio';
+  $('lCli').hidden=tipo!=='com';$('lNom').hidden=tipo!=='par';$('lSave').hidden=tipo!=='par';$('lDir').hidden=ent!=='envio';
   if(fill&&tipo==='com'){const c=C($('fCli').value);if(c){$('fDir').value=c.dir||'';$('fTel').value=c.tel||''}}
 }
 $('fCli').addEventListener('change',()=>syncForm(true));
@@ -606,12 +608,14 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   if(!t){msg.textContent='Cargá al menos una bolsa o bandeja.';return}
   if(!fF.value||isSun(fF.value)){msg.textContent='Elegí un día de entrega que no sea domingo.';return}
   if(fF.value<=TODAY){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
-  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q};
-  if(tipo==='com')o.cli=+$('fCli').value;else o.nom=nom;
+  const o={id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fF.value,q};let saved=false;
+  if(tipo==='com')o.cli=+$('fCli').value;
+  else if($('fSave').checked){const id=Math.max(0,...S.C.map(c=>c.id))+1;S.C.push({id,n:nom,dir,tel,lat:null,lon:null});o.tipo='com';o.cli=id;saved=true}
+  else o.nom=nom;
   S.O.push(o);save();
   for(const p of S.P)$('fq-'+p.id).value=0;
-  if(tipo==='par'){$('fNom').value='';$('fDir').value='';$('fTel').value=''}
-  msg.textContent='Pedido agregado. El plan y el MRP ya se recalcularon.';render()});
+  if(tipo==='par'){$('fNom').value='';$('fDir').value='';$('fTel').value='';$('fSave').checked=false}
+  msg.textContent=saved?`Pedido agregado y ${nom} quedó guardado como cliente habitual. Cargale la ubicación en Datos para que entre en el recorrido del mapa.`:'Pedido agregado. El plan de producción y el MRP ya se recalcularon.';render()});
 $('mrpIns').addEventListener('change',render);
 $('histSel').addEventListener('change',()=>drawHist&&drawHist());
 $('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
@@ -628,7 +632,7 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.id==='fabDir')S.fab.dir=t.value;
   else if(t.id==='waNum')S.wa=t.value.replace(/[^\d]/g,'');
   else if(t.dataset.k){if(v>=0)S.cost[t.dataset.k]=v}
-  else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:v}
+  else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:(t.value===''?null:v)}
   save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
 $('reset').addEventListener('click',()=>{S=seed();save();$('fProds').innerHTML='';render();syncForm(true)});
 render();syncForm(true);
