@@ -106,6 +106,9 @@ h3{font-weight:700;letter-spacing:-.01em}
 .calg button{min-height:36px;padding:0;border:0;border-radius:8px;background:var(--pan);font-weight:600;font-size:14px}
 .calg button:hover:not(:disabled){background:var(--ddl);color:#fff}
 .calg button.off{background:none;color:var(--line);cursor:not-allowed;font-weight:400;text-decoration:line-through}
+.calg button.alt{background:none;border:1px dashed var(--line);color:var(--mut);font-weight:500}
+.warn{margin:6px 0 0;font-size:13px;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:6px 8px}
+.tag.fuera{background:#c77d00}
 .calg button.sel{background:var(--choc);color:#fff}
 .calg button.hoy{box-shadow:inset 0 0 0 1.5px var(--mut)}
 .chk{display:inline-flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}.chk input{width:20px;height:20px;min-height:0;accent-color:var(--choc)}
@@ -125,7 +128,7 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 <label id="lCli">Cliente<br><select id="fCli" style="width:100%"></select></label>
 <label id="lNom" hidden>Nombre<br><input id="fNom" style="width:100%" autocomplete="off"></label>
 <label>Entrega<br><select id="fEnt" style="width:100%"><option value="envio">Envío</option><option value="retira">Retira en fábrica</option></select></label>
-<div id="lFecha" style="position:relative"><span>Fecha de entrega</span><br><button type="button" id="fFechaBtn" class="datebtn" aria-haspopup="dialog">Elegí una fecha</button><input type="hidden" id="fFecha"><div id="cal" class="cal" hidden role="dialog" aria-label="Elegir fecha"></div></div>
+<div id="lFecha" style="position:relative"><span>Fecha de entrega</span><br><button type="button" id="fFechaBtn" class="datebtn" aria-haspopup="dialog">Elegí una fecha</button><input type="hidden" id="fFecha"><div id="cal" class="cal" hidden role="dialog" aria-label="Elegir fecha"></div><p id="fDateWarn" class="warn" hidden></p></div>
 <label id="lDir">Dirección de envío<br><input id="fDir" style="width:100%" autocomplete="off"></label>
 <label>Teléfono de contacto<br><input id="fTel" type="tel" style="width:100%" autocomplete="off"></label>
 </div>
@@ -256,7 +259,8 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <button id="reset">Restablecer datos de ejemplo</button>
 </div>
 <h3>Días de envío</h3>
-<div id="envDays" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:20px"></div>
+<div id="envDays" style="display:flex;flex-wrap:wrap;gap:8px 18px"></div>
+<label style="display:block;margin:10px 0 20px">Modo <select id="envMode"><option value="flex">Flexible (se puede enviar otro día, con aviso de viaje extra)</option><option value="strict">Estricto (solo los días de envío)</option></select></label>
 <h3>Productos</h3>
 <div class="scroll"><table id="prodTable"></table></div>
 <h3 style="margin-top:28px">Bandejas mixtas</h3>
@@ -372,6 +376,7 @@ if(!S.C.some(c=>/Petrelli/.test(c.n))){let id=Math.max(0,...S.C.map(c=>c.id));fo
 {const T={'Súper Petrelli (Libertad y Sarmiento)':'342 555-0111','Súper Petrelli (Av. Luján)':'342 555-0112','Súper Petrelli (H. Yrigoyen)':'342 555-0113'};let ch=false;for(const c of S.C)if(T[c.n]&&!c.tel){c.tel=T[c.n];ch=true}if(ch)try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 for(const o of S.O){if(o.est){if(o.est!=='pendiente'&&!o.estMan)o.estMan=o.est;delete o.est}}
 if(!S.envDays)S.envDays=[2,4];
+if(!S.envMode)S.envMode='flex';
 if(!S.MX)S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const P=id=>S.P.find(p=>p.id===id), C=id=>S.C.find(c=>c.id==id);
@@ -520,7 +525,7 @@ function render(){
   $('pedCount').textContent=`${shown.length} de ${S.O.length} pedidos`;
   $('pedTable').innerHTML=`<thead><tr><th>Fecha</th><th>Cliente</th><th>Entrega</th><th>Detalle</th><th class="n">Alfajores</th><th>Estado</th><th></th></tr></thead><tbody>`+
     (shown.map(o=>{const det=[...Object.entries(o.q).filter(([p,q])=>q>0&&P(p)).map(([p,q])=>q+' '+(q==1?ENV[P(p).env].pl.slice(0,-1):ENV[P(p).env].pl)+' '+P(p).n.toLowerCase()),...Object.entries(o.mx||{}).filter(([m,q])=>q>0&&MXo(m)).map(([m,q])=>q+' '+(q==1?'bandeja':'bandejas')+' mixta'+(q==1?'':'s')+' '+MXo(m).n.toLowerCase())].join(', ');
-      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío'+(isEnvDay(o.del)?'':' <span class="tag par">día sin envío</span>')+'<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido"><option value=""${o.estMan?'':' selected'}>${(a=>a[0].toUpperCase()+a.slice(1))(autoEst(o))} (auto)</option>${EST.map(x=>`<option value="${x}"${x===o.estMan?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
+      return `<tr><td>${lab(o.del)}</td><td style="white-space:normal">${esc(oName(o))}${o.tipo==='par'?' <span class="tag par">ocasional</span>':''}<br><span class="note">${esc(o.tel||'')}</span></td><td style="white-space:normal">${o.ent==='retira'?'Retira en fábrica':'Envío'+(isEnvDay(o.del)?'':' <span class="tag fuera">fuera de día de envío</span>')+'<br><span class="note">'+esc(o.dir||'')+'</span>'}</td><td style="white-space:normal">${esc(det)}</td><td class="n">${nf(units(o))}</td><td><select class="est e${EST.indexOf(est(o))}" data-est="${o.id}" aria-label="Estado del pedido"><option value=""${o.estMan?'':' selected'}>${(a=>a[0].toUpperCase()+a.slice(1))(autoEst(o))} (auto)</option>${EST.map(x=>`<option value="${x}"${x===o.estMan?' selected':''}>${x[0].toUpperCase()+x.slice(1)}</option>`).join('')}</select></td><td style="white-space:nowrap"><button data-edit="${o.id}" aria-label="Editar pedido">Editar</button> <button data-del="${o.id}" aria-label="Borrar pedido">Borrar</button></td></tr>`}).join('')||'<tr><td colspan="7">No hay pedidos para mostrar.</td></tr>')+'</tbody>';
   const fc=$('fCli'),fcv=fc.value;fc.innerHTML=S.C.map(c=>`<option value="${c.id}"${c.id==fcv?' selected':''}>${esc(c.n)}</option>`).join('');
   if(!$('fMix').children.length)$('fMix').innerHTML=S.MX.map(m=>`<label style="font-size:14px">${esc(m.n)}<br><span class="note">${esc(ENV[m.env].n)} · ${Object.entries(m.comp).filter(([,n])=>n>0).map(([p,n])=>n+' '+(P(p)?P(p).n.toLowerCase():p)).join(' + ')}</span><br><input type="number" min="0" step="1" id="fmx-${m.id}" value="0" style="width:100%"></label>`).join('');
   if(!$('fProds').children.length)$('fProds').innerHTML=S.P.map(p=>`<label style="font-size:14px">${esc(p.n)}<br><span class="note">${esc(ENV[p.env].n)}</span><br><input type="number" min="0" step="1" id="fq-${p.id}" value="0" style="width:100%"></label>`).join('');
@@ -541,6 +546,7 @@ function render(){
 
   renderStats(M,R);
   $('cCap').value=S.cap;$('cAnt').value=S.ant;
+  $('envMode').value=S.envMode;
   $('envDays').innerHTML=[1,2,3,4,5,6].map(k=>`<label class="chk"><input type="checkbox" data-envday="${k}"${S.envDays.includes(k)?' checked':''}> ${DLN[k]}</label>`).join('');
   $('prodTable').innerHTML=`<thead><tr><th>Producto</th><th>Envase</th><th>Equiv.</th><th>Merma %</th></tr></thead><tbody>`+
     S.P.map(p=>`<tr><td>${esc(p.n)}</td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td></tr>`).join('')+'</tbody>';
@@ -694,7 +700,7 @@ function setEdit(o){
   editId=o?o.id:null;
   $('fTitle').textContent=o?`Editar pedido de ${oName(o)}`:'Nuevo pedido';
   $('fBtn').textContent=o?'Guardar cambios':'Agregar pedido';$('fCancel').hidden=!o;$('fMsg').textContent='';
-  if(!o){for(const p of S.P)$('fq-'+p.id).value=0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}$('fNom').value='';$('fSave').checked=false;$('fTipo').value='com';setDate('');syncForm(true);return}
+  if(!o){for(const p of S.P)$('fq-'+p.id).value=0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=0}$('fNom').value='';$('fSave').checked=false;$('fTipo').value='com';setDate(firstPref());syncForm(true);return}
   $('fTipo').value=o.tipo;if(o.tipo==='com')$('fCli').value=o.cli;else $('fNom').value=o.nom||'';
   $('fEnt').value=o.ent;setDate(o.del);syncForm(false);if(fF.value!==o.del)setDate(o.del);$('fDir').value=o.dir||'';$('fTel').value=o.tel||'';$('fSave').checked=false;
   for(const p of S.P)$('fq-'+p.id).value=o.q[p.id]||0;for(const m of S.MX){const el=$('fmx-'+m.id);if(el)el.value=(o.mx||{})[m.id]||0}
@@ -708,15 +714,20 @@ $('pedFil').addEventListener('change',render);
 $('fCancel').addEventListener('click',()=>setEdit(null));
 const fF=$('fFecha');
 const MLN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-const okDate=x=>x>TODAY&&!isSun(x)&&($('fEnt').value!=='envio'||isEnvDay(x));
+const okDate=x=>x>TODAY&&!isSun(x)&&($('fEnt').value!=='envio'||isEnvDay(x)||S.envMode==='flex');
+const firstPref=()=>{let x=TODAY;for(let k=0;k<120;k++){x=add(x,1);if(x>TODAY&&!isSun(x)&&($('fEnt').value!=='envio'||isEnvDay(x)))return x}return ''};
+function dateWarn(){const w=$('fDateWarn');const x=fF.value;if(!x||$('fEnt').value!=='envio'||isEnvDay(x)){w.hidden=true;return}
+  let txt='Fuera de los días de envío: implica un viaje extra';const c=$('fTipo').value==='com'?C($('fCli').value):null;
+  if(c&&hasLoc(c)){const p=toXY(+c.lat,+c.lon),km=2*Math.hypot(p.x,p.y)*S.cost.fac,h=km/S.cost.vel+S.cost.parada/60,cost=km*(S.cost.cons/100*S.cost.comb+S.cost.mant)+h*S.cost.hora;txt+=` de unos ${nf(km,1)} km, aprox. ${ars(cost)}.`}else txt+='.';
+  w.textContent=txt;w.hidden=false}
 const firstOk=()=>{let x=TODAY;for(let k=0;k<120;k++){x=add(x,1);if(okDate(x))return x}return ''};
 let calM=null;
-function setDate(x){fF.value=x||'';const t=x?prs(x):null;$('fFechaBtn').textContent=t?`${DLN[t.getDay()]} ${t.getDate()} de ${MLN[t.getMonth()]}`:'Elegí una fecha';if(t)calM=new Date(t.getFullYear(),t.getMonth(),1)}
+function setDate(x){fF.value=x||'';setTimeout(dateWarn,0);const t=x?prs(x):null;$('fFechaBtn').textContent=t?`${DLN[t.getDay()]} ${t.getDate()} de ${MLN[t.getMonth()]}`:'Elegí una fecha';if(t)calM=new Date(t.getFullYear(),t.getMonth(),1)}
 function drawCal(){const c=$('cal');if(!calM){const t=prs(fF.value||firstOk()||add(TODAY,1));calM=new Date(t.getFullYear(),t.getMonth(),1)}
   const y=calM.getFullYear(),m=calM.getMonth(),first=new Date(y,m,1),off=(first.getDay()+6)%7,n=new Date(y,m+1,0).getDate();
   let cells='';for(let i=0;i<off;i++)cells+='<span></span>';
-  for(let d=1;d<=n;d++){const x=fmt(new Date(y,m,d)),ok=okDate(x);cells+=`<button type="button" data-d="${x}"${ok?'':' disabled'} class="${x===fF.value?'sel':''}${x===TODAY?' hoy':''}${ok?'':' off'}">${d}</button>`}
-  c.innerHTML=`<div class="calh"><button type="button" data-nav="-1" aria-label="Mes anterior">‹</button><b>${MLN[m][0].toUpperCase()+MLN[m].slice(1)} ${y}</b><button type="button" data-nav="1" aria-label="Mes siguiente">›</button></div><div class="calg">${['L','M','M','J','V','S','D'].map(w=>`<i>${w}</i>`).join('')}${cells}</div><p class="note" style="margin:6px 2px 0">${$('fEnt').value==='envio'?'Solo días de envío: '+S.envDays.map(k=>DLN[k].toLowerCase()).join(' y '):'Retiro en fábrica: cualquier día menos domingo'}</p>`}
+  for(let d=1;d<=n;d++){const x=fmt(new Date(y,m,d)),ok=okDate(x);const alt=ok&&$('fEnt').value==='envio'&&!isEnvDay(x);cells+=`<button type="button" data-d="${x}"${ok?'':' disabled'} class="${x===fF.value?'sel':''}${x===TODAY?' hoy':''}${ok?'':' off'}${alt?' alt':''}">${d}</button>`}
+  c.innerHTML=`<div class="calh"><button type="button" data-nav="-1" aria-label="Mes anterior">‹</button><b>${MLN[m][0].toUpperCase()+MLN[m].slice(1)} ${y}</b><button type="button" data-nav="1" aria-label="Mes siguiente">›</button></div><div class="calg">${['L','M','M','J','V','S','D'].map(w=>`<i>${w}</i>`).join('')}${cells}</div><p class="note" style="margin:6px 2px 0">${$('fEnt').value==='envio'?(S.envMode==='flex'?'Días de envío: '+S.envDays.map(k=>DLN[k].toLowerCase()).join(' y ')+'. Los demás se pueden elegir con viaje extra.':'Solo días de envío: '+S.envDays.map(k=>DLN[k].toLowerCase()).join(' y ')):'Retiro en fábrica: cualquier día menos domingo'}</p>`}
 $('fFechaBtn').addEventListener('click',()=>{const c=$('cal');c.hidden=!c.hidden;if(!c.hidden)drawCal()});
 $('cal').addEventListener('click',e=>{const nv=e.target.closest('[data-nav]'),dd=e.target.closest('[data-d]');
   if(nv){calM=new Date(calM.getFullYear(),calM.getMonth()+ +nv.dataset.nav,1);drawCal()}
@@ -727,10 +738,10 @@ setDate('');
 function syncForm(fill){
   const tipo=$('fTipo').value,ent=$('fEnt').value;
   $('lCli').hidden=tipo!=='com';$('lNom').hidden=tipo!=='par';$('lSave').hidden=tipo!=='par';$('lDir').hidden=ent!=='envio';
-  if(!fF.value||!okDate(fF.value))setDate(firstOk());if(!$('cal').hidden)drawCal();
+  if(!fF.value||!okDate(fF.value))setDate(firstPref()||firstOk());if(!$('cal').hidden)drawCal();dateWarn();
   if(fill&&tipo==='com'){const c=C($('fCli').value);if(c){$('fDir').value=c.dir||'';$('fTel').value=c.tel||''}}
 }
-$('fCli').addEventListener('change',()=>syncForm(true));
+$('fCli').addEventListener('change',()=>{syncForm(true);dateWarn()});
 $('fTipo').addEventListener('change',()=>{if($('fTipo').value==='par'){$('fDir').value='';$('fTel').value=''}syncForm(true)});
 $('fEnt').addEventListener('change',()=>syncForm(false));
 $('pedForm').addEventListener('submit',e=>{e.preventDefault();
@@ -744,7 +755,7 @@ $('pedForm').addEventListener('submit',e=>{e.preventDefault();
   const fecha=fF.value;
   if(!fecha){msg.textContent=ent==='envio'?'No hay días de envío configurados. Elegilos en Datos.':'Elegí una fecha de entrega.';return}
   if(isSun(fecha)){msg.textContent='Los domingos no se entrega.';return}
-  if(ent==='envio'&&!isEnvDay(fecha)&&!editId){msg.textContent='Ese día no hay envíos. Elegí uno de los días marcados.';return}
+  if(ent==='envio'&&!isEnvDay(fecha)&&!editId&&S.envMode==='strict'){msg.textContent='Ese día no hay envíos. Elegí uno de los días marcados.';return}
   if(fecha<=TODAY&&!editId){msg.textContent='La entrega tiene que ser a partir de mañana.';return}
   const prev=editId?S.O.find(x=>x.id===editId):null;
   const o={id:prev?prev.id:S.nid++,tipo,ent,dir:ent==='envio'?dir:'',tel,del:fecha,q,mx};if(prev&&prev.estMan)o.estMan=prev.estMan;let saved=false;
@@ -762,7 +773,8 @@ $('histSel').addEventListener('change',()=>drawHist&&drawHist());
 $('rutDay').addEventListener('change',e=>drawRoute(e.target.value));
 $('p-rut').addEventListener('change',e=>{if(e.target.id==='kmReal'){const v=+e.target.value;if(v>0)S.kmReal[e.target.dataset.day]=v;else delete S.kmReal[e.target.dataset.day];save();drawRoute(e.target.dataset.day)}});
 $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
-  if(t.dataset.envday){const k=+t.dataset.envday;S.envDays=t.checked?[...new Set([...S.envDays,k])].sort():S.envDays.filter(x=>x!==k);if(fF.value&&!okDate(fF.value))setDate(firstOk())}
+  if(t.id==='envMode'){S.envMode=t.value;if(fF.value&&!okDate(fF.value))setDate(firstPref());dateWarn()}
+  else if(t.dataset.envday){const k=+t.dataset.envday;S.envDays=t.checked?[...new Set([...S.envDays,k])].sort():S.envDays.filter(x=>x!==k);if(fF.value&&!okDate(fF.value))setDate(firstPref()||firstOk());dateWarn()}
   else if(t.id==='cCap'&&v>0)S.cap=v;
   else if(t.id==='cAnt'&&v>=1)S.ant=Math.round(v);
   else if(t.dataset.ins){const i=S.I.find(x=>x.id===t.dataset.ins);if(v>=0&&!(t.dataset.f==='pres'&&v<=0))i[t.dataset.f]=v}
