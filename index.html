@@ -175,6 +175,13 @@ select.est.e0{background:#fff4d6;color:#7a5a00;border-color:#f0d58a}select.est.e
 .ctq{margin:0 0 10px;font-weight:700;font-size:16px}
 .ctq.okm{color:#2e7d32;margin:0 0 8px}
 .ctq.warn{color:var(--choc)}
+.addb{margin-top:12px;font-weight:700;color:var(--choc);border-style:dashed}
+.addform{margin-top:12px;padding:14px 16px;border-radius:12px;background:var(--pan);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px}
+.addform label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.addform input,.addform select{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.lnk{min-height:32px;padding:0 10px;font-size:13px;color:var(--alert);background:none;border:1px solid transparent}
+.lnk:hover{border-color:var(--line)}
+.tag{background:#6b7280}
 .falerts{list-style:none;margin:0 0 12px;padding:0}
 .falerts li{background:#fff;border-left:4px solid #c62828;border-radius:8px;padding:10px 12px;margin-bottom:6px;font-size:14px;line-height:1.45}
 .cbtn{display:flex;gap:8px;flex-wrap:wrap}
@@ -293,9 +300,20 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <label style="display:block;margin:10px 0 20px">Modo <select id="envMode"><option value="flex">Flexible (se puede enviar otro día, con aviso de viaje extra)</option><option value="strict">Estricto (solo los días de envío)</option></select></label>
 <h3>Productos</h3>
 <div class="scroll"><table id="prodTable"></table></div>
+<p class="note" id="pDone" style="margin:8px 0 0"></p>
+<button type="button" id="pAddBtn" class="addb">+ Agregar producto</button>
+<div id="pAdd" class="addform" hidden>
+<label>Nombre<input id="pNom" placeholder="Ej. Alfajor de nuez"></label>
+<label>Masa<select id="pMasa"></select><input id="pMasaOtra" placeholder="Nombre de la masa" hidden style="margin-top:6px"></label>
+<label>Envase<select id="pEnv"></select></label>
+<label>Equivalencia<input id="pEq" type="number" min="0.1" step="0.1" value="1"></label>
+<label>Merma %<input id="pM" type="number" min="0" max="50" step="0.5" value="4"></label>
+<div class="cbtn" style="grid-column:1/-1"><button type="button" class="pri" id="pOk">Agregar</button><button type="button" id="pCancel">Cancelar</button><span class="note" id="pMsg" style="color:var(--alert);align-self:center"></span></div>
+</div>
 <h3 style="margin-top:28px">Bandejas mixtas</h3>
 <p class="note">Cada combinación tiene que llenar su envase (12 o 6 alfajores). Las cantidades son supuestas hasta confirmarlas.</p>
 <div class="scroll"><table id="mixTable"></table></div>
+<button type="button" id="mxAdd" class="addb">+ Agregar bandeja mixta</button>
 <h3 style="margin-top:28px">Insumos</h3>
 <div class="scroll"><table id="insTable"></table></div>
 <h3 style="margin-top:28px">Recetas por alfajor</h3>
@@ -616,12 +634,16 @@ function render(){
   $('cCap').value=S.cap;$('cAnt').value=S.ant;
   $('envMode').value=S.envMode;
   $('envDays').innerHTML=[1,2,3,4,5,6].map(k=>`<label class="chk"><input type="checkbox" data-envday="${k}"${S.envDays.includes(k)?' checked':''}> ${DLN[k]}</label>`).join('');
-  $('prodTable').innerHTML=`<thead><tr><th>Producto</th><th>Envase</th><th>Equiv.</th><th>Merma %</th></tr></thead><tbody>`+
-    S.P.map(p=>`<tr><td>${esc(p.n)}</td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td></tr>`).join('')+'</tbody>';
+  const pUsed=id=>S.O.some(o=>(o.q||{})[id]>0)||S.MX.some(m=>(m.comp||{})[id]>0);
+  const MASAS=[...new Set(['santafesina','chocolate','maicena',...S.P.map(p=>p.masa)])];
+  $('prodTable').innerHTML=`<thead><tr><th>Producto</th><th>Masa</th><th>Envase</th><th>Equiv.</th><th>Merma %</th><th></th></tr></thead><tbody>`+
+    S.P.map(p=>`<tr><td><input data-pn="${p.id}" value="${esc(p.n)}" style="width:13em"></td><td><span class="tag ${esc(p.masa)}">${esc(p.masa)}</span></td><td><select data-penv="${p.id}">${Object.entries(ENV).map(([k,e])=>`<option value="${k}"${k===p.env?' selected':''}>${e.n}</option>`).join('')}</select></td><td><input type="number" min="0.1" step="0.1" data-peq="${p.id}" value="${p.eq}" style="width:5.5em"></td><td><input type="number" min="0" max="50" step="0.5" data-pm="${p.id}" value="${p.m}" style="width:5.5em"></td><td>${pUsed(p.id)?'':`<button class="lnk" data-pdel="${p.id}">Quitar</button>`}</td></tr>`).join('')+'</tbody>';
+  $('pMasa').innerHTML=MASAS.map(m=>`<option value="${esc(m)}">${esc(m[0].toUpperCase()+m.slice(1))}</option>`).join('')+'<option value="__otra">Otra masa…</option>';
+  $('pEnv').innerHTML=Object.entries(ENV).map(([k,e])=>`<option value="${k}">${e.n}</option>`).join('');
   $('insTable').innerHTML=`<thead><tr><th>Insumo</th><th>Unidad</th><th>Stock</th><th>Presentación</th><th>Demora (días)</th><th>Stock seguridad</th></tr></thead><tbody>`+
     S.I.map(i=>`<tr><td>${esc(i.n)}</td><td>${i.u}</td>${['stock','pres','lt','ss'].map(f=>`<td><input type="number" min="0" step="any" data-ins="${i.id}" data-f="${f}" value="${i[f]}" style="width:7em"></td>`).join('')}</tr>`).join('')+'</tbody>';
-  $('mixTable').innerHTML=`<thead><tr><th>Bandeja mixta</th><th>Envase</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`+
-    S.MX.map(m=>{const tot=mxSize(m),ok=tot===ENV[m.env].size;return `<tr><td><input data-mx="${m.id}" data-mf="n" value="${esc(m.n)}" style="width:10em"></td><td><select data-mx="${m.id}" data-mf="env">${['b12','b6'].map(k=>`<option value="${k}"${k===m.env?' selected':''}>${ENV[k].n}</option>`).join('')}</select></td>${S.P.map(p=>`<td><input type="number" min="0" step="1" data-mx="${m.id}" data-mp="${p.id}" value="${m.comp[p.id]||0}" style="width:4.5em"></td>`).join('')}<td class="n"${ok?'':' style="color:var(--alert)"'}><b>${tot}</b>${ok?'':`<br><span class="note">debe sumar ${ENV[m.env].size}</span>`}</td></tr>`}).join('')+'</tbody>';
+  $('mixTable').innerHTML=`<thead><tr><th>Bandeja mixta</th><th>Envase</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}<th class="n">Total</th><th></th></tr></thead><tbody>`+
+    S.MX.map(m=>{const tot=mxSize(m),ok=tot===ENV[m.env].size;return `<tr><td><input data-mx="${m.id}" data-mf="n" value="${esc(m.n)}" style="width:10em"></td><td><select data-mx="${m.id}" data-mf="env">${['b12','b6'].map(k=>`<option value="${k}"${k===m.env?' selected':''}>${ENV[k].n}</option>`).join('')}</select></td>${S.P.map(p=>`<td><input type="number" min="0" step="1" data-mx="${m.id}" data-mp="${p.id}" value="${m.comp[p.id]||0}" style="width:4.5em"></td>`).join('')}<td class="n"${ok?'':' style="color:var(--alert)"'}><b>${tot}</b>${ok?'':`<br><span class="note">debe sumar ${ENV[m.env].size}</span>`}</td><td>${S.O.some(o=>(o.mx||{})[m.id]>0)?'':`<button class="lnk" data-mxdel="${m.id}">Quitar</button>`}</td></tr>`}).join('')+'</tbody>';
   const RI=S.I.filter(i=>!i.pk);
   $('recTable').innerHTML=`<thead><tr><th>Insumo</th>${S.P.map(p=>`<th>${esc(p.n)}</th>`).join('')}</tr></thead><tbody>`+
     RI.map(i=>`<tr><td>${esc(i.n)} <span class="note">(${i.u==='kg'?'g':'u'})</span></td>${S.P.map(p=>`<td><input type="number" min="0" step="any" data-rp="${p.id}" data-ri="${i.id}" value="${p.rec[i.id]||0}" style="width:5.5em"></td>`).join('')}</tr>`).join('')+'</tbody>';
@@ -659,8 +681,8 @@ function renderStats(M,R){
   $('stMix').innerHTML=sp(mix.com,mix.par,'Clientes habituales','Clientes ocasionales','var(--ddl)','var(--alert)')+sp(mix.envio,mix.retira,'Envío','Retira en fábrica','var(--choc)','#8fb6e6');
   $('stIns').innerHTML=hbars(S.I.filter(i=>i.u==='kg').map(i=>[i.n,R[i.id].reduce((a,r)=>a+r.g,0)]).sort((a,b)=>b[1]-a[1]).slice(0,7),' kg');
   if(pr[0]&&pr[0][1])$('estTitle').textContent=`${pr[0][0]} es el ${Math.round(pr[0][1]/(pr.reduce((a,r)=>a+r[1],0)||1)*100)} % de los alfajores pedidos esta semana`;
-  const hs=$('histSel'),hv=hs.value||'sfc';hs.innerHTML=S.P.map(p=>`<option value="${p.id}"${p.id===hv?' selected':''}>${esc(p.n)}</option>`).join('');
-  const st=S.P.map(p=>{const v=HIST.data[p.id]||[];const n=v.length,mean=v.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));const im=v.indexOf(Math.max(...v));return{p,sum:v.reduce((a,b)=>a+b,0),mean,sd,cv:sd/mean*100,peak:HIST.months[im]}});
+  const hs=$('histSel'),hv=hs.value||'sfc';hs.innerHTML=S.P.filter(p=>(HIST.data[p.id]||[]).length).map(p=>`<option value="${p.id}"${p.id===hv?' selected':''}>${esc(p.n)}</option>`).join('');
+  const st=S.P.filter(p=>(HIST.data[p.id]||[]).length).map(p=>{const v=HIST.data[p.id]||[];const n=v.length,mean=v.reduce((a,b)=>a+b,0)/n,sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));const im=v.indexOf(Math.max(...v));return{p,sum:v.reduce((a,b)=>a+b,0),mean,sd,cv:sd/mean*100,peak:HIST.months[im]}});
   $('histTable').innerHTML=`<thead><tr><th>Producto</th><th class="n">Total 12 meses</th><th class="n">Promedio mensual</th><th class="n">Desvío estándar</th><th class="n">Coef. de variación</th><th>Mes pico</th></tr></thead><tbody>`+
     st.map(r=>`<tr><td>${esc(r.p.n)}</td><td class="n">${nf(r.sum)}</td><td class="n">${nf(r.mean)}</td><td class="n">${nf(r.sd)}</td><td class="n">${nf(r.cv,1)} %</td><td>${MES[r.peak.m]} ${r.peak.y}</td></tr>`).join('')+'</tbody>';
   const mostVar=st.slice().sort((a,b)=>b.cv-a.cv)[0];
@@ -856,6 +878,9 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.id==='cCap'&&v>0)S.cap=v;
   else if(t.id==='cAnt'&&v>=1)S.ant=Math.round(v);
   else if(t.dataset.ins){const i=S.I.find(x=>x.id===t.dataset.ins);if(v>=0&&!(t.dataset.f==='pres'&&v<=0))i[t.dataset.f]=v}
+  else if(t.dataset.pn){if(t.value.trim())P(t.dataset.pn).n=t.value.trim();$('fProds').innerHTML='';$('fMix').innerHTML=''}
+  else if(t.id==='pMasa'){$('pMasaOtra').hidden=t.value!=='__otra';return}
+  else if(['pNom','pEq','pM','pEnv','pMasaOtra'].includes(t.id))return;
   else if(t.dataset.penv)P(t.dataset.penv).env=t.value;
   else if(t.dataset.peq&&v>0)P(t.dataset.peq).eq=v;
   else if(t.dataset.pm&&v>=0&&v<100)P(t.dataset.pm).m=v;
@@ -867,6 +892,17 @@ $('p-dat').addEventListener('change',e=>{const t=e.target,v=+t.value;
   else if(t.dataset.mx){const m=MXo(t.dataset.mx);if(t.dataset.mf==='n')m.n=t.value;else if(t.dataset.mf==='env')m.env=t.value;else if(t.dataset.mp&&v>=0)m.comp[t.dataset.mp]=Math.round(v);$('fMix').innerHTML=''}
   else if(t.dataset.cli){const c=C(t.dataset.cli);c[t.dataset.f]=['n','dir','tel'].includes(t.dataset.f)?t.value:(t.value===''?null:v)}
   save();if(t.dataset.penv)$('fProds').innerHTML='';render()});
+$('p-dat').addEventListener('click',e=>{const t=e.target;
+  if(t.id==='pAddBtn'){$('pAdd').hidden=false;t.hidden=true;$('pNom').focus()}
+  else if(t.id==='pCancel'){$('pAdd').hidden=true;$('pAddBtn').hidden=false;$('pMsg').textContent=''}
+  else if(t.id==='pOk'){const n=$('pNom').value.trim(),eq=+$('pEq').value,m=+$('pM').value;let ms=$('pMasa').value;if(ms==='__otra')ms=$('pMasaOtra').value.trim().toLowerCase();
+    if(!n){$('pMsg').textContent='Poné el nombre del producto.';return}if(!ms){$('pMsg').textContent='Poné el nombre de la masa.';return}if(!(eq>0)){$('pMsg').textContent='La equivalencia tiene que ser mayor que cero.';return}
+    S.P.push({id:'p'+Date.now().toString(36),n,masa:ms,env:$('pEnv').value,eq,m:m>=0&&m<100?m:4,rec:{fil:1}});
+    $('pNom').value='';$('pMasaOtra').value='';$('pMasaOtra').hidden=true;$('pAdd').hidden=true;$('pAddBtn').hidden=false;$('pMsg').textContent='';
+    save();$('fProds').innerHTML='';$('fMix').innerHTML='';render();$('pDone').textContent=`Listo, se agregó ${n}. Cargá su receta en la tabla de recetas.`}
+  else if(t.dataset.pdel){S.P=S.P.filter(p=>p.id!==t.dataset.pdel);save();$('fProds').innerHTML='';$('fMix').innerHTML='';render()}
+  else if(t.id==='mxAdd'){S.MX.push({id:'mx'+Date.now().toString(36),n:'Nueva bandeja',env:'b12',comp:{}});save();$('fMix').innerHTML='';render();const r=[...document.querySelectorAll('#mixTable [data-mf="n"]')].pop();r&&(r.focus(),r.select())}
+  else if(t.dataset.mxdel){S.MX=S.MX.filter(m=>m.id!==t.dataset.mxdel);save();$('fMix').innerHTML='';render()}});
 $('reset').addEventListener('click',()=>{S=seed();S.MX=null;S.MX=[{id:'mx3',n:'Triple chico',env:'b12',comp:{chc:4,mzc:4,gl:4}},{id:'mx2c',n:'Doble chico',env:'b12',comp:{chc:6,mzc:6}},{id:'mx2g',n:'Doble grande',env:'b6',comp:{chg:3,mzg:3}}];save();$('fProds').innerHTML='';$('fMix').innerHTML='';render();setDate('');syncForm(true)});
 render();syncForm(true);
 }
