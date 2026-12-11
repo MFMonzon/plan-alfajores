@@ -158,12 +158,7 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <h2 id="pmpTitle">Plan de producción</h2>
 <ul class="alerts" id="pmpAlerts"></ul>
 <div class="days" id="pmpDays"></div>
-<div hidden aria-hidden="true">
-<div class="chart" id="chart"></div>
-<div class="legend"><span><i style="border:2px dashed var(--mut)"></i>Carga si todo se hiciera el día anterior a la entrega</span><span><i style="background:var(--ddl)"></i>Plan ajustado</span><span><i style="background:var(--alert);height:3px"></i>Capacidad diaria</span></div>
-<p class="note" id="pmpMerma"></p>
-<div class="scroll"><table id="pmpTable"></table></div>
-</div>
+
 </section>
 
 <section class="panel" id="p-mrp" hidden>
@@ -219,6 +214,11 @@ details.det summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;
 <div><h4>Tipo de cliente y forma de entrega (alfajores)</h4><div id="stMix"></div></div>
 <div><h4>Insumos que más se usan en el plan</h4><div id="stIns" class="hb"></div></div>
 </div>
+<h3 style="margin-top:36px">Carga de producción contra capacidad</h3>
+<div class="chart" id="chart"></div>
+<div class="legend"><span><i style="border:2px dashed var(--mut)"></i>Carga si todo se hiciera el día anterior a la entrega</span><span><i style="background:var(--ddl)"></i>Plan ajustado</span><span><i style="background:var(--alert);height:3px"></i>Capacidad diaria</span></div>
+<p class="note" id="pmpMerma"></p>
+<div class="scroll"><table id="pmpTable"></table></div>
 <h3 style="margin-top:36px">Historial de ventas de los últimos 12 meses</h3>
 <p class="note">Datos ficticios generados para el prototipo, con estacionalidad supuesta (más chocolate en invierno, picos de santafesino en octubre y diciembre). Se reemplazan por las ventas reales.</p>
 <h4 style="margin:16px 0 0;font-weight:500">Alfajores vendidos por mes, todos los productos</h4>
